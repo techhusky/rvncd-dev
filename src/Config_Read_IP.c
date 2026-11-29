@@ -106,7 +106,7 @@ S32 i;
 			}
 			else
 			{
-				sprintf( & str[len], "%d", a[i] );
+				sprintf( & str[len], "%ld", a[i] );
 			}
 
 			if ( i < 3 )

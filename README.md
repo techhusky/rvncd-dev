@@ -53,10 +53,23 @@ VNC clients.
 
 ---
 
+## Screen Support
+
+- Configurable initial screen on client connect
+  - Default to Workbench if screen is not available or not specified
+  - Switches to Workbench if the active screen is closed
+  - Configurable using UI, config file, or icon Tooltype
+- Support for connecting to public and private screens
+- Switch to a different screen using UI controls
+- Each screen can be a unique resolution
+- Support for native and RTG screens
+
+---
+
 ## Graphics Support
 
 - Full **TrueColor** support
-- No support for CLUT / pen-based screen modes
+- Limited support for CLUT / pen-based screen modes
 
 The server supports:
 - Full screen updates

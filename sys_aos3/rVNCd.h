@@ -9,10 +9,12 @@
 
 // --
 
+#include <proto/asl.h>
 #include <proto/datatypes.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
 #include <proto/graphics.h>
+#include <proto/icon.h>
 #include <proto/input.h>
 #include <proto/intuition.h>
 #include <proto/keymap.h>
@@ -49,7 +51,7 @@
 //#include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/ioctl.h>
-#include <sys/select.h>
+// #include <sys/select.h>
 
 #include <amiga_compiler.h>
 
@@ -113,6 +115,7 @@ typedef char* STR;
 #define MAX_SERVERS				1
 #define MAX_SERVERNAME			256
 #define MAX_SERVERPASSWORD		8
+#define MAX_SCREENNAME			160
 #define MAX_USERS				1
 #define MAX_ACTIONBUFFER		1024
 
@@ -156,8 +159,7 @@ struct Config;
 #endif // HAVE_CXBROKER
 
 #ifdef HAVE_ZLIB
-//#include <proto/z.h>
-//#include "rVNCd_ZLib.h"
+#include "rVNCd_ZLib.h"
 #endif // HAVE_ZLIB
 
 // --
@@ -225,7 +227,14 @@ struct Config;
 #define ENOTSUP 86
 #endif
 
-// --
+// -- IP Edit Status
+
+enum
+{
+	IPES_Unused = 0,
+	IPES_Add,
+	IPES_Edit,
+};
 
 #define PRGFLAG_Refresh_Status		1
 #define PRGFLAG_Refresh_Settings	2

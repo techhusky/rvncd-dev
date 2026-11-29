@@ -75,6 +75,12 @@ S32 len;
 			break;
 		}
 
+		case CFGID_Program_WinMainStatus:
+		{
+			val = cfg->MainWinState;
+			break;
+		}
+
 		// Server
 		case CFGID_Server_EncRRE:
 		{
@@ -253,7 +259,7 @@ S32 len;
 		}
 	}
 
-	sprintf( buf, " %s = %" PRId32 "\n", Cmd->Name, val );
+	sprintf( buf, " %s = %ld\n", Cmd->Name, val );
 
 	len = strlen( buf );
 

@@ -49,6 +49,9 @@
 
 // --
 
+// A GUI is available in this build (enables --nogui/--showgui args)
+#define __HAVE__RVNCD__GUI__
+
 // --
 // Reaction have those Windows
 

@@ -19,6 +19,7 @@ enum VNCPix
 	VNCPix_R5G6B5PC,
 	VNCPix_A8R8G8B8,
 	VNCPix_B8G8R8A8,
+	VNCPix_CLUT,
 	VNCPix_Last
 };
 
@@ -32,6 +33,17 @@ enum VNCPix vnc_mode;
 
 	switch( p96_mode )
 	{
+		case RGBFB_CLUT: // 0
+		{
+			vnc_mode = VNCPix_CLUT;
+
+			if ( DoVerbose > 2 )
+			{
+				SHELLBUF_PRINTF2( "P96 RGBFB_CLUT (%" PRId32 ") modeid -> VNCPix_CLUT (%" PRId32 ")\n", p96_mode, vnc_mode );
+			}
+			break;
+		}
+
 		case RGBFB_R5G6B5: // x
 		{
 			vnc_mode = VNCPix_R5G6B5;

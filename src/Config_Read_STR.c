@@ -67,6 +67,13 @@ STR str;
 			break;
 		}
 
+		case CFGID_Server_Screen:
+		{
+			strncpy( cfg->cfg_Disk_Settings.ScreenName, str, MAX_SCREENNAME );
+			cfg->cfg_Disk_Settings.ScreenName[ MAX_SCREENNAME ] = 0;
+			break;
+		}
+
 		case CFGID_Action_ProgramStart:
 		{
 			strncpy( ActionBuffer_ProgramStart, str, MAX_ACTIONBUFFER );

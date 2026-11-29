@@ -12,16 +12,9 @@
 
 S32 MUIGUI_OpenQuitWindow( struct Config *cfg UNUSED )
 {
-S32 error;
+S32 error = FALSE;
 
 	// --
-
-	error = FALSE;
-
-	error = FALSE;
-
-//bailout:
-
 	return( error );
 }
 

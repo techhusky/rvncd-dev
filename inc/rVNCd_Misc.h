@@ -71,6 +71,7 @@ enum VNCPix
 	VNCPix_R5G6B5PC,
 	VNCPix_A8R8G8B8,
 	VNCPix_B8G8R8A8,
+	VNCPix_CLUT,
 	VNCPix_Last
 };
 
@@ -147,6 +148,8 @@ S32		Func_Strnicmp(				const STR s1, const STR s2, size_t n );
 STR		Func_StrError(				S32 err );
 S32		Func_NetRead(				struct Config *cfg, PTR buf, S32 len, S32 flag );
 S32		Func_NetSend(				struct Config *cfg, PTR buf, S32 len );
+
+void	myScreenActivate(			struct Config *cfg );
 
 S32		Send_Open_Socket(			struct Config *cfg );
 void	Send_Close_Socket(			struct Config *cfg );

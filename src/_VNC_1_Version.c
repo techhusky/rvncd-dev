@@ -41,7 +41,7 @@ S32 rc;
 	}
 
 	// "RFB 003.003\n" - 12 bytes exactly
-	sprintf( buf, "RFB %03d.%03d\n", ver, rev );
+	sprintf( buf, "RFB %03ld.%03ld\n", ver, rev );
 
 	if ( DoVerbose > 0 )
 	{
@@ -67,7 +67,7 @@ S32 rc;
 	ver = 0;
 	rev = 0;
 
-	sscanf( buf, "RFB %d.%d\n", &ver, &rev );
+	sscanf( buf, "RFB %ld.%ld\n", &ver, &rev );
 
 	if ( DoVerbose > 0 )
 	{

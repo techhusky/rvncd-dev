@@ -62,7 +62,7 @@ static unsigned char pc2[48] = {
 	40, 51, 30, 36, 46, 54, 29, 39, 50, 44, 32, 47,
 	43, 48, 38, 55, 33, 52, 45, 41, 49, 35, 28, 31 };
 
-void deskey(unsigned char *key, S32 edf)	/* Thanks to James Gillogly & Phil Karn! */
+void deskey(unsigned char *key, int edf)	/* Thanks to James Gillogly & Phil Karn! */
 {
 	register S32 i, j, l, m, n;
 	unsigned char pc1m[56], pcr[56];

@@ -148,9 +148,10 @@ S32 doFree;
 		mem_Free( msg );
 	}
 
-	#ifdef __RVNCD_GUI_H__
-	myGUI_AddKeyMessage( cfg, msgptr );
-	#endif // __RVNCD_GUI_H__
+	if ( ActiveGUI.GUI_KeyMessage )
+	{
+		ActiveGUI.GUI_KeyMessage( cfg, (PTR) msgptr );
+	}
 
 	doFree = FALSE;
 
@@ -195,14 +196,10 @@ S32 doFree;
 
 	ActiveEncoding = msgptr;
 
-	#ifdef WIN_Encodings
-
-	if ( cfg->cfg_WinData[WIN_Encodings].Status == WINSTAT_Open )
+	if ( ActiveGUI.GUI_EncodingMessage )
 	{
-		myGUI_EncodingMessage( cfg, msgptr );
+		ActiveGUI.GUI_EncodingMessage( cfg, (PTR) msgptr );
 	}
-
-	#endif // WIN_Encodings
 
 	doFree = FALSE;
 

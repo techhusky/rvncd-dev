@@ -281,7 +281,7 @@ S32 cnt;
 					if ( ! ( ++cnt % 50 ))
 					{
 						Signal( cfg->ShellBuf_Task, NET_EXIT_SIGNAL );
-						printf( "ShellBuf still waiting : %d\n", cnt );
+						printf( "ShellBuf still waiting : %ld\n", cnt );
 					}
 				}
 			}

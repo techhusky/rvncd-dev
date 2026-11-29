@@ -150,6 +150,12 @@ U32 cur;
 			continue;
 		}
 
+		if ( enc[cnt] == 0xFFFFFF21 ) // DesktopSize
+		{
+			cfg->NetSend_DesktopSize = TRUE;
+			continue;
+		}
+
 		if ( enc[cnt] == 0xFFFFFF20 ) // Last Rect
 		{
 			cfg->cfg_LastRect = TRUE;

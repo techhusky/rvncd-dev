@@ -517,6 +517,7 @@ static STR ModeNames[VNCPix_Last] =
 	[VNCPix_R5G6B5PC]	= "R5G6B5PC",
 	[VNCPix_A8R8G8B8]	= "A8R8G8B8",
 	[VNCPix_B8G8R8A8]	= "B8G8R8A8",
+	[VNCPix_CLUT]		= "CLUT",
 };
 
 void myGUI_PixelRefresh( struct Config *cfg )

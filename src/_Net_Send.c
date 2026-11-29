@@ -10,6 +10,73 @@
 
 // --
 
+// Send a DesktopSize (-223) pseudo-rectangle if the captured
+// screen dimensions differ from what the client was told.
+
+static void mySend_DesktopSize( struct Config *cfg )
+{
+U8 buf[16];
+U16 w;
+U16 h;
+
+	ObtainSemaphore( & cfg->GfxRead_Screen_Sema );
+
+	if ( cfg->GfxRead_Screen_ViewMode == VIEWMODE_View )
+	{
+		w = cfg->GfxRead_Screen_ViewWidth;
+		h = cfg->GfxRead_Screen_ViewHeight;
+	}
+	else
+	{
+		w = cfg->GfxRead_Screen_PageWidth;
+		h = cfg->GfxRead_Screen_PageHeight;
+	}
+
+	ReleaseSemaphore( & cfg->GfxRead_Screen_Sema );
+
+	if (( ! w ) || ( ! h ))
+	{
+		return;
+	}
+
+	if (( w == cfg->NetSend_FBWidth ) && ( h == cfg->NetSend_FBHeight ))
+	{
+		return;
+	}
+
+	// Flush pending tile data so the resize update stays alone
+	if ( Tile_SendBuffer_Flush( cfg ))
+	{
+		return;
+	}
+
+	memset( buf, 0, sizeof( buf ));
+
+	buf[0]	= 0;		// FramebufferUpdate
+	buf[3]	= 1;		// 1 rectangle
+
+	// Rect : x,y ignored ; w,h = new size ; encoding = -223
+
+	buf[ 8]	= w >> 8;
+	buf[ 9]	= w;
+	buf[10]	= h >> 8;
+	buf[11]	= h;
+	buf[12]	= 0xFF;
+	buf[13]	= 0xFF;
+	buf[14]	= 0xFF;
+	buf[15]	= 0x21;
+
+	if ( Func_NetSend( cfg, buf, sizeof( buf )) > 0 )
+	{
+		cfg->NetSend_FBWidth	= w;
+		cfg->NetSend_FBHeight	= h;
+
+		Log_PrintF( cfg, LOGTYPE_Info, "Screen size changed to %dx%d", w, h );
+	}
+}
+
+// --
+
 static void myProcess_Main( struct Config *cfg )
 {
 struct UpdateNode *un;
@@ -208,6 +275,27 @@ U32 mask;
 			Enable();
 		}
 
+		// -- Captured screen size changed : resize client framebuffer
+
+		if ( cfg->NetSend_DesktopSize )
+		{
+			mySend_DesktopSize( cfg );
+		}
+
+		// -- Captured screen was closed : drop the client
+
+		if ( cfg->NetSend_ScreenLost )
+		{
+			cfg->NetSend_ScreenLost = FALSE;
+
+			if ( ! cfg->cfg_NetReason )
+			{
+				cfg->cfg_NetReason = mem_ASPrintF( "Captured screen closed" );
+			}
+
+			break;
+		}
+
 		// --
 
 		mask = CheckSignal( NET_EXIT_SIGNAL | cfg->NetSend_ClipBoardSignal );
@@ -273,6 +361,10 @@ S32 cnt;
 	cfg->cfg_ClientRunning = TRUE;
 	cfg->NetSend_ClientSocket = -1;
 	cfg->NetSend_ClipBoardSignalNr = -1;
+	cfg->NetSend_ScreenLost = FALSE;
+	cfg->NetSend_DesktopSize = FALSE;
+	cfg->NetSend_FBWidth = 0;
+	cfg->NetSend_FBHeight = 0;
 	cfg->GfxRead_Screen_SupportChange = FALSE;
 
 	// --
@@ -438,6 +530,10 @@ S32 cnt;
 	#ifdef HAVE_ZLIB
 	ZLib_Setup( cfg );
 	#endif // HAVE_ZLIB
+
+	// -- Make sure the captured screen can receive input
+
+	myScreenActivate( cfg );
 
 	// --
 

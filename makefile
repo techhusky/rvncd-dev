@@ -32,14 +32,20 @@ REVISION	:= 45
 TARGET		:= rVNCd
 
 # Default
-SYS			?= AOS4
-GFX			?= GFX54
-GUI			?= RA
+SYS			?= AOS3
+GFX			?= P96
+GUI			?= MUI
 
 # Options
 AREXX		?= 0
-CX			?= 1
-ZLIB		?= 0
+CX			?= 0
+ZLIB		?= 1
+
+# Optional SDK locations
+MCC_NLIST	?= $(HOME)/amiga/MCC_NList
+P96SDK		?= $(HOME)/amiga/Picasso96Develop
+OS4SDK		?= $(HOME)/amiga/SDK_Install
+ZLIBSDK		?= $(HOME)/amiga/z_lib
 
 # Object Dir
 OBJDIR		:= obj
@@ -53,6 +59,8 @@ CFLAGS		+= -Iinc
 #CFLAGS		+= -DDEBUG
 #CFLAGS		+= -gstabs
 #CFLAGS		+= -DSHOW_WORK_TILE
+CFLAGS		+= -cpu=68020
+CFLAGS		+= -fpu=68881
 
 # Linker Flags
 LDFLAGS		:=
@@ -76,6 +84,7 @@ LS			:= list
 RM			:= rm
 RMDIR		:= rm -rf
 MKDIR		:= mkdir -p
+CP			:= copy
 
 # --
 
@@ -85,6 +94,7 @@ LS			:= ls -lort
 RM			:= rm
 RMDIR		:= rm -rf
 MKDIR		:= mkdir -p
+CP			:= cp
 
 # --
 
@@ -104,6 +114,14 @@ ifeq ($(SYS),AOS3)
 
   CFLAGS	+= -D_AOS3_
   CFLAGS	+= -Isys_aos3
+  CFLAGS	+= -I$(NDK32)/Include_H
+  CFLAGS	+= -I$(NDK32)/SANA+RoadshowTCP-IP/netinclude
+  # 68k z.library developer headers (must precede the OS4 SDK fallback)
+  ifeq ($(ZLIB),1)
+    CFLAGS	+= -I$(ZLIBSDK)/Developer/include/include_h
+  endif
+  # Fallback for compiler support headers such as amiga_compiler.h.
+  CFLAGS	+= -I$(OS4SDK)/Include/include_h
 
   LIBS		+= -lamiga
 
@@ -116,11 +134,11 @@ ifeq ($(SYS),AOS3)
   OSDIR		:= _aos3
 
   # Set Compiler
-  CC		:= vc -quiet
+  CC		:= vc +aos68k
   LD		:= vlink
   AS		:= vasmm68k_mot
 
-###########################################################################
+##########################################################################
 # Set Target System
 # -- AmigaOS4
 
@@ -166,7 +184,7 @@ else ifeq ($(SYS),AOS4)
   CFLAGS	+= -MMD
   CFLAGS	+= -MP
 
-###########################################################################
+##########################################################################
 # Set Target System
 # -- unknown
 
@@ -203,6 +221,7 @@ else ifeq ($(GFX),P96)
   $(info Using Picasso96)
 
   CFLAGS	+= -DHAVE_P96
+  CFLAGS	+= -I$(P96SDK)/Include
   CFLAGS	+= -Igfx_p96
 
 #  CFLAGS	+= -Wno-deprecated-declarations
@@ -265,7 +284,7 @@ ifeq ($(GUI), RA)
   OBJDIR	:= $(OBJDIR)_ra
   GUIDIR	:= gui_ra
 
-###########################################################################
+##########################################################################
 # Set Program GUI
 # -- Magic User Interface (MUI)
 
@@ -273,6 +292,8 @@ else ifeq ($(GUI), MUI)
 
   $(info Using Magic User Interface (MUI) GUI)
 
+  CFLAGS	+= -I$(MUISDK)
+  CFLAGS	+= -I$(MCC_NLIST)/Developer/C/include
   CFLAGS	+= -Igui_mui
   CFLAGS	+= -DGUI_MUI
 
@@ -341,8 +362,12 @@ ifneq ($(GUI), MUI)
 # MUI have ARexx+Cx build in
 
 ifeq ($(AREXX),1)
-  $(info Enabling ARexx Support)
-  CFLAGS += -DHAVE_AREXX
+  ifeq ($(SYS),AOS4)
+    $(info Enabling ARexx Support)
+    CFLAGS += -DHAVE_AREXX
+  else
+    $(info ARexx support is only implemented for AmigaOS4, disabling)
+  endif
 endif
 
 ifeq ($(CX),1)
@@ -451,7 +476,7 @@ SRCS		:= $(sort $(SRCS))
 OBJS		:= $(SRCS:%.c=$(OBJDIR)/%.o)
 DEPS		:= $(SRCS:%.c=$(OBJDIR)/%.d)
 
-TARGET		:= $(BINDIR)/$(TARGET).exe
+TARGET		:= $(BINDIR)/$(TARGET)
 all:		makedirs $(TARGET)
 
 -include $(DEPS)
@@ -462,9 +487,11 @@ makedirs:
 $(TARGET): $(OBJS)
 	@echo "Linking '$@'"
 	@$(CC) $(LDFLAGS) -o $(TARGET) $(OBJS) $(LIBS)
+	@echo "Copying 'rVNCd.info' to '$(TARGET).info'"
+	@$(CP) rVNCd.info $(TARGET).info
 
 clean:
-	$(RMDIR) $(OBJDIR) $(TARGET)
+	$(RMDIR) $(OBJDIR) $(TARGET) $(TARGET).info
 
 revision:
 	bumprev -v $(VERSION) -r $(REVISION) -n rVNCd -b rVNCd
@@ -474,7 +501,13 @@ strip:
 	@$(STRIP) $(TARGET)
 	@$(LS) $(TARGET)
 
-$(OBJDIR)/%.o: %.c
+# vbcc does not generate .d files (-MMD is only used for AOS4/gcc),
+# so make every object depend on all headers to avoid stale objects
+# when struct layouts change.
+
+HEADERS		:= $(wildcard inc/*.h $(addsuffix /*.h,$(SRCDIRS) $(GUIDIR)))
+
+$(OBJDIR)/%.o: %.c $(HEADERS)
 	@echo "Compiling '$@'"
 	@$(MKDIR) $(dir $@)
 	@$(CC) $(CFLAGS) -c $< -o $@

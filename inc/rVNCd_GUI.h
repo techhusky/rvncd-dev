@@ -39,6 +39,12 @@ struct GUIFunctions
 	//
 	void	(*GUI_PxlFmtMessage)( struct Config *cfg, struct CommandPxlFmt *msg );
 
+	//
+	void	(*GUI_KeyMessage)( struct Config *cfg, struct CommandKey *msg );
+
+	//
+	void	(*GUI_EncodingMessage)( struct Config *cfg, struct CommandEncoding *msg );
+
 	// ---
 	// Called when Server, Start/Stops
 	void	(*Server_Status_Change)(struct Config *,enum ProcessStat );

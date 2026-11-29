@@ -731,6 +731,11 @@ void GUIFunc_RefreshSettings( struct Config *cfg )
 		TAG_END
 	);
 
+	mySetTags( cfg, GUIObjects[ GID_Screen ],
+		STRINGA_TextVal, cfg->cfg_Disk_Settings.ScreenName,
+		TAG_END
+	);
+
 	mySetTags( cfg, GUIObjects[ GID_TileBufferKB ],
 		INTEGER_Number,	cfg->cfg_Disk_Settings.TileBufferKB,
 		TAG_END
@@ -1131,6 +1136,7 @@ static const GUIFunc GUIFuncs[GID_LAST] =
 	[GID_Log_Warnings]						= { .Function = GUIFunc_Warnings },
 	[GID_Log_Errors]						= { .Function = GUIFunc_Errors },
 	[GID_ServerName]						= { .Function = GUIFunc_UpdateServerName },
+	[GID_Screen]							= { .Function = GUIFunc_UpdateScreen },
 	[GID_TileBufferKB]						= { .Function = GUIFunc_TileBufferKB },
 	[GID_Password]							= { .Function = GUIFunc_UpdatePassword },
 	[GID_Actions_Program_Start_String]		= { .Function = GUIFunc_UpdateActionProgramStart },

@@ -33,6 +33,7 @@ enum GUI_ID
 	GID_Port,
 	GID_ServerName,
 	GID_Password,
+	GID_Screen,
 	GID_TileBufferKB,
 
 	GID_Main_UserConn,
@@ -193,6 +194,7 @@ void GUIFunc_Infos( struct Config *cfg );
 void GUIFunc_Warnings( struct Config *cfg );
 void GUIFunc_Errors( struct Config *cfg );
 void GUIFunc_UpdateServerName( struct Config *cfg );
+void GUIFunc_UpdateScreen( struct Config *cfg );
 void GUIFunc_TileBufferKB( struct Config *cfg );
 void GUIFunc_UpdatePassword( struct Config *cfg );
 void GUIFunc_UpdateActionProgramStart( struct Config *cfg );

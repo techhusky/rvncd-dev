@@ -553,6 +553,24 @@ S32 err;
 			cfg->GfxRead_Screen_TileArrayBuffer = NULL;
 		}
 
+		if ( cfg->GfxRead_TempRP )
+		{
+			if ( cfg->GfxRead_TempRP->BitMap )
+			{
+				WaitBlit();
+				FreeBitMap( cfg->GfxRead_TempRP->BitMap );
+			}
+
+			mem_Free( cfg->GfxRead_TempRP );
+			cfg->GfxRead_TempRP = NULL;
+		}
+
+		if ( cfg->GfxRead_PenBuffer )
+		{
+			mem_Free( cfg->GfxRead_PenBuffer );
+			cfg->GfxRead_PenBuffer = NULL;
+		}
+
 		if ( cfg->GfxRead_Screen_TileInfoBuffer )
 		{
 			mem_Free( cfg->GfxRead_Screen_TileInfoBuffer );
@@ -651,41 +669,197 @@ bailout:
 
 // --
 
+static S32 myScreenNameMatch( STR a, STR b )
+{
+S32 ca;
+S32 cb;
+
+	while( 1 )
+	{
+		ca = tolower( (U8) * a++ );
+		cb = tolower( (U8) * b++ );
+
+		if (( ca != cb ) || ( ! ca ))
+		{
+			return( ca == cb );
+		}
+	}
+}
+
+// --
+
 static void myDetectScrChange( struct Config *cfg )
 {
 struct Screen *scr;
+struct Screen *newlock;
+struct Screen *walk;
+STR sname;
 S32 lock;
+S32 idx;
 S32 w;
 S32 h;
+S32 fallback;
 
 	// --
 
 // cfg->GfxRead_Screen_SupportChange = 1;
 
-	if ( ! cfg->GfxRead_Screen_SupportChange )
+	sname = cfg->cfg_Active_Settings.ScreenName;
+	scr = NULL;
+	newlock = NULL;
+	fallback = FALSE;
+
+	if ( sname[0] )
 	{
-		if ( cfg->GfxRead_PubScreenAdr == NULL )
+		// A specific screen was requested, either by name
+		// ("Workbench") or by index ("#2" where 0 = topmost).
+		// It is resolved once per setting value : if it can not
+		// be found we use the default screen and do not keep
+		// polling for it to appear. The "Switch To" GUI button
+		// clears the binding to force a re-resolve.
+
+		if ( strcmp( cfg->GfxRead_Screen_SelectedName, sname ) != 0 )
 		{
-			cfg->GfxRead_PubScreenAdr = LockPubScreen( NULL );
+			// New setting : resolve the screen now
+
+			cfg->GfxRead_Screen_Selected = NULL;
+
+			if ( sname[0] == '#' )
+			{
+				// "#n" is positional, but ScreenToFront() reorders
+				// the screen list, so bind to the screen pointer
+
+				idx = atoi( & sname[1] );
+
+				lock = LockIBase( 0 );
+
+				scr = IntuitionBase->FirstScreen;
+
+				while(( scr ) && ( idx > 0 ))
+				{
+					scr = scr->NextScreen;
+					idx--;
+				}
+
+				UnlockIBase( lock );
+			}
+			else
+			{
+				// LockPubScreen keeps a public screen alive;
+				// fall back to a screen list search for private screens
+
+				newlock = LockPubScreen( sname );
+
+				if ( newlock )
+				{
+					scr = newlock;
+				}
+				else
+				{
+					lock = LockIBase( 0 );
+
+					scr = IntuitionBase->FirstScreen;
+
+					while( scr )
+					{
+						if (( scr->Title ) && ( myScreenNameMatch( scr->Title, sname )))
+						{
+							break;
+						}
+
+						scr = scr->NextScreen;
+					}
+
+					UnlockIBase( lock );
+				}
+			}
+
+			// Mark this setting value as resolved, even on
+			// failure, so we do not poll for the screen
+
+			strncpy( cfg->GfxRead_Screen_SelectedName, sname, MAX_SCREENNAME );
+			cfg->GfxRead_Screen_SelectedName[MAX_SCREENNAME] = 0;
+
+			if ( scr )
+			{
+				cfg->GfxRead_Screen_Selected = scr;
+			}
+		}
+		else if ( cfg->GfxRead_Screen_Selected )
+		{
+			// Keep the bound screen while it stays in the list
+
+			lock = LockIBase( 0 );
+
+			walk = IntuitionBase->FirstScreen;
+
+			while(( walk ) && ( walk != cfg->GfxRead_Screen_Selected ))
+			{
+				walk = walk->NextScreen;
+			}
+
+			UnlockIBase( lock );
+
+			if ( walk )
+			{
+				scr		= cfg->GfxRead_Screen_Selected;
+				newlock	= cfg->GfxRead_PubScreenAdr;
+			}
+			else
+			{
+				cfg->GfxRead_Screen_Selected = NULL;
+			}
 		}
 
-		scr = cfg->GfxRead_PubScreenAdr;
+		// else : resolved before but the screen is gone
+		//        -> scr stays NULL -> default screen fallback
 	}
 	else
 	{
+		// Default screen : drop any binding
+		cfg->GfxRead_Screen_Selected		= NULL;
+		cfg->GfxRead_Screen_SelectedName[0]	= 0;
+	}
+
+	if ( scr )
+	{
+		// Configured screen found : swap the pubscreen lock over to it
+
+		if ( cfg->GfxRead_PubScreenAdr != newlock )
+		{
+			if ( cfg->GfxRead_PubScreenAdr )
+			{
+				UnlockPubScreen( NULL, cfg->GfxRead_PubScreenAdr );
+			}
+
+			cfg->GfxRead_PubScreenAdr = newlock;
+		}
+	}
+	else
+	{
+		// Configured screen is gone : drop back to the default screen
+
+		fallback = TRUE;
+
 		if ( cfg->GfxRead_PubScreenAdr )
 		{
 			UnlockPubScreen( NULL, cfg->GfxRead_PubScreenAdr );
 			cfg->GfxRead_PubScreenAdr = NULL;
 		}
 
-		// --
+		if ( ! cfg->GfxRead_Screen_SupportChange )
+		{
+			cfg->GfxRead_PubScreenAdr = LockPubScreen( NULL );
+			scr = cfg->GfxRead_PubScreenAdr;
+		}
+		else
+		{
+			lock = LockIBase( 0 );
 
-		lock = LockIBase( 0 );
+			scr = IntuitionBase->FirstScreen;
 
-		scr = IntuitionBase->FirstScreen;
-
-		UnlockIBase( lock );
+			UnlockIBase( lock );
+		}
 	}
 
 	// --
@@ -698,6 +872,11 @@ S32 h;
 	&&	( cfg->GfxRead_Screen_PageHeight == h ))
 	{
 		goto bailout;
+	}
+
+	if (( fallback ) && ( scr ) && ( sname[0] ))
+	{
+		Log_PrintF( cfg, LOGTYPE_Info, "Screen '%s' not available, using default screen", sname );
 	}
 
 	// --
@@ -770,6 +949,17 @@ S32 pos;
 			else
 			{
 				Delay( 25 );
+
+				// Captured screen went away : tell NetSend to drop the client
+
+				if (( cfg->NetSend_Task ) && ( ! cfg->NetSend_ScreenLost ))
+				{
+					Log_PrintF( cfg, LOGTYPE_Info, "Captured screen closed .. disconnecting client" );
+
+					Forbid();
+					cfg->NetSend_ScreenLost = TRUE;
+					Permit();
+				}
 			}
 		}
 		else

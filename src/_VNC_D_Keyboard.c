@@ -15,6 +15,65 @@
 
 // --
 
+// Some clients (e.g. TigerVNC on macOS) send the character composed by
+// Option+<letter> instead of the letter itself (Option+V -> '√' 0x08D6).
+// Map those back to the base letter so R/L-Amiga+<letter> commands work.
+
+static const struct
+{
+	U32				Keysym;
+	char			Base;
+} MacOptionChars[] =
+{
+	// Classic X11 keysyms
+
+	{ 0x08BF,	'b' },	// ∫ integral		(Option+B)
+	{ 0x08C8,	'x' },	// ≈ approximate	(Option+X)
+	{ 0x08D4,	'w' },	// ∑ summation		(Option+W)
+	{ 0x08D6,	'v' },	// √ radical		(Option+V)
+	{ 0x08EF,	'd' },	// ∂ partialderivative	(Option+D)
+	{ 0x08F6,	'f' },	// ƒ florin		(Option+F)
+	{ 0x13BD,	'q' },	// œ oe			(Option+Q)
+	{ 0x01FF,	'h' },	// ˙ abovedot		(Option+H)
+	{ 0x07D9,	'z' },	// Ω Greek OMEGA	(Option+Z)
+	{ 0x07F0,	'p' },	// π Greek pi		(Option+P)
+
+	// Unicode encoded keysyms (0x01000000 | codepoint)
+
+	{ 0x1000153,	'q' },	// œ
+	{ 0x1000192,	'f' },	// ƒ
+	{ 0x10002D9,	'h' },	// ˙
+	{ 0x10002DA,	'k' },	// ˚ ring above	(Option+K)
+	{ 0x10002DC,	'n' },	// ˜ small tilde	(Option+N)
+	{ 0x10003A9,	'z' },	// Ω
+	{ 0x10003C0,	'p' },	// π
+	{ 0x1002020,	't' },	// † dagger		(Option+T)
+	{ 0x1002202,	'd' },	// ∂
+	{ 0x1002206,	'j' },	// ∆ increment		(Option+J)
+	{ 0x1002211,	'w' },	// ∑
+	{ 0x100221A,	'v' },	// √
+	{ 0x100222B,	'b' },	// ∫
+	{ 0x1002248,	'x' },	// ≈
+	{ 0,		0 },
+};
+
+static char myMacOptionChar( U32 keysym )
+{
+S32 cnt;
+
+	for( cnt=0; MacOptionChars[cnt].Keysym; cnt++ )
+	{
+		if ( MacOptionChars[cnt].Keysym == keysym )
+		{
+			return( MacOptionChars[cnt].Base );
+		}
+	}
+
+	return( 0 );
+}
+
+// --
+
 #if 0
 
 struct KeyMessage
@@ -594,7 +653,9 @@ S32 rc;
 			break;
 		}
 
-		case 0xffeb: // Left Amiga
+		case 0xffe7: // Left Meta - Mac Left Command
+		case 0xffed: // Left Hyper
+		case 0xffeb: // Left Super - Mac Left Command
 		{
 			if ( km->km_Down )
 			{
@@ -610,7 +671,10 @@ S32 rc;
 			break;
 		}
 
-		case 0xffec: // Right Amiga
+		case 0xffe8: // Right Meta - Mac Right Command
+		case 0xffee: // Right Hyper
+		case 0xfe03: // Alt_R - Mac Right Option
+		case 0xffec: // Right Super - Mac Right Command
 		{
 			if ( km->km_Down )
 			{
@@ -639,6 +703,20 @@ S32 rc;
 
 			rawkey[0] = km->km_Key;
 			rawkey[1] = 0;
+
+			// Recover base letter from Mac Option composed chars
+
+			if ( km->km_Key > 0xFF )
+			{
+			char base;
+
+				base = myMacOptionChar( km->km_Key );
+
+				if ( base )
+				{
+					rawkey[0] = base;
+				}
+			}
 
 			if ( MapANSI( (PTR) rawkey, strlen( rawkey ), buf, sizeof( buf ), NULL ) <= 0 )
 			{
@@ -680,6 +758,10 @@ S32 rc;
 		#endif
 	
 		memset( & Event, 0, sizeof( Event ));
+
+		// -- Make sure the captured screen can receive input
+
+		myScreenActivate( cfg );
 
 		Event.ie_Class			= IECLASS_RAWKEY;
 		Event.ie_Qualifier		= cfg->NetRead_Qualifier;
@@ -726,7 +808,7 @@ S32 rc;
 
 		if ( ! discarded )
 		{
-			snprintf( msg->ck_Client, 64, "Amiga: $%02X, Client: $%04" PRIX32 " : %s : %s",
+			snprintf( msg->ck_Client, 64, "Amiga: $%02lX, Client: $%04lX : %s : %s",
 				code,
 				km->km_Key, 
 				( km->km_Down ) ? "Down" : "Up  ",
@@ -746,7 +828,7 @@ S32 rc;
 		}
 		else
 		{
-			snprintf( msg->ck_Client, 64, "Amiga: $--, Client: $%04" PRIX32 " : %s - %s",
+			snprintf( msg->ck_Client, 64, "Amiga: $--, Client: $%04lX : %s - %s",
 				km->km_Key, 
 				( km->km_Down ) ? "Down" : "Up",
 				text

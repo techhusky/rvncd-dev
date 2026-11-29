@@ -71,6 +71,18 @@ Object *o;
 				CHILD_Label,					NewObject( LabelClass, NULL,
 					LABEL_Text,					"Password",
 				End,
+
+				LAYOUT_AddChild,				GUIObjects[ GID_Screen ] = NewObject( StringClass, NULL,
+					GA_ID,						GID_Screen,
+					GA_RelVerify,				TRUE,
+					GA_TabCycle,				TRUE,
+					STRINGA_WorkBuffer,			WorkBuffer,
+					STRINGA_MaxChars,			MAX_SCREENNAME + 1,
+					STRINGA_TextVal,			cfg->cfg_Disk_Settings.ScreenName,
+				End,
+				CHILD_Label,					NewObject( LabelClass, NULL,
+					LABEL_Text,					"Screen",
+				End,
 			End,
 
 			LAYOUT_AddChild,					NewObject( LayoutClass, NULL,
@@ -445,6 +457,36 @@ STR str;
 	if ( str )
 	{
 		strncpy( cfg->cfg_Disk_Settings.Name, str, MAX_SERVERNAME );		
+	}
+
+	// --
+	if ( ActiveGUI.Check_Settings )
+	{
+		#ifdef DEBUG
+		ActiveGUI.Check_Settings( cfg, __FILE__, __LINE__ );
+		#else
+		ActiveGUI.Check_Settings( cfg );
+		#endif
+	}
+}
+
+// --
+
+void GUIFunc_UpdateScreen( struct Config *cfg )
+{
+STR str;
+
+	str = NULL;
+
+	GetAttrs( GUIObjects[ GID_Screen ],
+		STRINGA_TextVal, & str,
+		TAG_END
+	);
+
+	if ( str )
+	{
+		strncpy( cfg->cfg_Disk_Settings.ScreenName, str, MAX_SCREENNAME );
+		cfg->cfg_Disk_Settings.ScreenName[MAX_SCREENNAME] = 0;
 	}
 
 	// --

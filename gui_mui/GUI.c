@@ -8,7 +8,11 @@
 
 #include "rVNCd.h"
 
+#include <workbench/startup.h>
+
 // --
+
+extern struct WBStartup *	ProgramWB;
 
 struct Library *			MUIMasterBase		= NULL;
 
@@ -16,7 +20,132 @@ struct Library *			MUIMasterBase		= NULL;
 struct MUIMasterIFace * 	IMUIMaster			= NULL;
 #endif
 
+struct DiskObject *			ProgramIcon			= NULL;
+
 Object *App;
+static struct FileRequester *MenuAsl;
+
+// --
+
+S32 MUIGUI_WinsID( struct Config *cfg, U32 id )
+{
+	switch( id )
+	{
+		case GID_WinEnc_Close:	MUIGUI_CloseEncodingsWindow( cfg );	break;
+		case GID_WinKey_Close:	MUIGUI_CloseKeyWindow( cfg );			break;
+		case GID_WinSes_Close:	MUIGUI_CloseSessionWindow( cfg );		break;
+		case GID_WinPix_Close:	MUIGUI_ClosePixelWindow( cfg );			break;
+		default:				return( FALSE );
+	}
+
+	return( TRUE );
+}
+
+// --
+
+static STR myMenuAslFilename( struct Config *cfg )
+{
+STR filename;
+S32 len;
+
+	filename = NULL;
+
+	if ( ! MenuAsl )
+	{
+		MenuAsl = (PTR) AllocAslRequest( ASL_FileRequest, NULL );
+
+		if ( ! MenuAsl )
+		{
+			goto bailout;
+		}
+	}
+
+	if ( ! AslRequest( MenuAsl, NULL ))
+	{
+		goto bailout;
+	}
+
+	if (( MenuAsl->fr_Drawer ) && ( MenuAsl->fr_Drawer[0] ))
+	{
+		len = strlen( MenuAsl->fr_Drawer );
+
+		if (( MenuAsl->fr_Drawer[len-1] == ':' ) || ( MenuAsl->fr_Drawer[len-1] == '/' ))
+		{
+			filename = mem_ASPrintF( "%s%s", MenuAsl->fr_Drawer, MenuAsl->fr_File );
+		}
+		else
+		{
+			filename = mem_ASPrintF( "%s/%s", MenuAsl->fr_Drawer, MenuAsl->fr_File );
+		}
+	}
+	else
+	{
+		filename = mem_ASPrintF( "%s", MenuAsl->fr_File );
+	}
+
+bailout:
+
+	return( filename );
+}
+
+// --
+
+static void myMenuLoad( struct Config *cfg )
+{
+STR filename;
+S32 err;
+
+	filename = myMenuAslFilename( cfg );
+
+	if ( filename )
+	{
+		Config_Reset( cfg );
+
+		err = Config_Read( cfg, filename, TRUE );
+
+		if ( err )
+		{
+			Log_PrintF( cfg, LOGTYPE_Error, "Failed to load '%s' Config file", FilePart( filename ));
+		}
+		else
+		{
+			if ( ActiveGUI.Refresh_Settings )
+			{
+				ActiveGUI.Refresh_Settings( cfg );
+			}
+
+			Log_PrintF( cfg, LOGTYPE_Info, "Config file '%s' loaded", FilePart( filename ));
+		}
+
+		mem_Free( filename );
+	}
+}
+
+static void myMenuSaveAs( struct Config *cfg )
+{
+STR filename;
+
+	filename = myMenuAslFilename( cfg );
+
+	if ( filename )
+	{
+		Config_Save( cfg, filename );
+
+		mem_Free( filename );
+	}
+}
+
+static void myMenuReset( struct Config *cfg )
+{
+	Config_Reset( cfg );
+
+	if ( ActiveGUI.Refresh_Settings )
+	{
+		ActiveGUI.Refresh_Settings( cfg );
+	}
+}
+
+// --
 
 // --
 
@@ -36,7 +165,7 @@ void	GUIFunc_Default_Config(			struct Config *cfg );
 //void	GUIFunc_AddLogMsg(				struct Config *cfg, struct CommandLogString *msg );
 //void	GUIFunc_SessionMessage(			struct Config *cfg, struct CommandSession *msg );
 //void	GUIFunc_RefreshMessage(			struct Config *cfg, struct CommandRefresh *msg );
-//void	GUIFunc_RefreshStats(			struct Config *cfg, struct CommandRefresh *msg );
+void	GUIFunc_RefreshStats(			struct Config *cfg, struct CommandRefresh *msg );
 //void	GUIFunc_PxlFmtMessage(			struct Config *cfg, struct CommandPxlFmt *msg );
 
 struct GUIFunctions ActiveGUI =
@@ -46,38 +175,55 @@ struct GUIFunctions ActiveGUI =
 	.GUI_Free				= GUIFunc_Free,
 	.GUI_Handle				= GUIFunc_Handle,
 	.Set_Default_Config		= GUIFunc_Default_Config,
+	.GUI_RefreshStats		= GUIFunc_RefreshStats,
+	.GUI_SessionMessage		= MUIGUI_SessionRefresh,
+	.GUI_PxlFmtMessage		= MUIGUI_PixelRefresh,
+	.GUI_KeyMessage			= MUIGUI_KeyLoggerRefresh,
+	.GUI_EncodingMessage	= MUIGUI_EncodingsRefresh,
 };
 
 // --
 
-enum 
+enum
 {
 	MENU_FILE=1,
 	MENU_OPEN,
 	MENU_EXIT,
+	MENU_ICONIFY,
+	MENU_ABOUT,
+	MENU_LOAD,
+	MENU_SAVE,
+	MENU_SAVEAS,
+	MENU_SAVEDEF,
+	MENU_RESET,
+	MENU_ENCS,
+	MENU_KEY,
+	MENU_PIX,
+	MENU_SES,
 };
 
 static struct NewMenu MenuStr[]=
 {
 	{ NM_TITLE,	"File",				 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"About",			"?", 0, 0,  (PTR) MENU_OPEN   },
+	{ NM_ITEM,	"About",			"?", 0, 0,  (PTR) MENU_ABOUT  },
+	{ NM_ITEM,	"Iconify",			"I", 0, 0,  (PTR) MENU_ICONIFY },
 	{ NM_ITEM,	NM_BARLABEL,		 0 , 0, 0,  (PTR) 0           },
 	{ NM_ITEM,	"Quit",				"Q", 0, 0,  (PTR) MENU_EXIT   },
 
     { NM_TITLE,	"Windows",			 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"Encodings",		 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"Key Logger",		 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"Pixel Format",		 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"Session Info",		 0 , 0, 0,  (PTR) MENU_FILE   },
+	{ NM_ITEM,	"Encodings",		 0 , 0, 0,  (PTR) MENU_ENCS   },
+	{ NM_ITEM,	"Key Logger",		 0 , 0, 0,  (PTR) MENU_KEY    },
+	{ NM_ITEM,	"Pixel Format",		 0 , 0, 0,  (PTR) MENU_PIX    },
+	{ NM_ITEM,	"Session Info",		 0 , 0, 0,  (PTR) MENU_SES    },
 
 	{ NM_TITLE,	"Settings",			 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"Load Setting",		 0 , 0, 0,  (PTR) MENU_OPEN   },
+	{ NM_ITEM,	"Load Setting",		 0 , 0, 0,  (PTR) MENU_LOAD   },
 	{ NM_ITEM,	NM_BARLABEL,		 0 , 0, 0,  (PTR) 0           },
-	{ NM_ITEM,	"Save Setting",		 0 , 0, 0,  (PTR) MENU_OPEN   },
-	{ NM_ITEM,	"Save Setting as",	 0 , 0, 0,  (PTR) MENU_OPEN   },
-	{ NM_ITEM,	"Save Default",		 0 , 0, 0,  (PTR) MENU_OPEN   },
+	{ NM_ITEM,	"Save Setting",		 0 , 0, 0,  (PTR) MENU_SAVE   },
+	{ NM_ITEM,	"Save Setting as",	 0 , 0, 0,  (PTR) MENU_SAVEAS   },
+	{ NM_ITEM,	"Save Default",		 0 , 0, 0,  (PTR) MENU_SAVEDEF   },
 	{ NM_ITEM,	NM_BARLABEL,		 0 , 0, 0,  (PTR) 0           },
-	{ NM_ITEM,	"Reset",			 0 , 0, 0,  (PTR) MENU_EXIT   },
+	{ NM_ITEM,	"Reset",			 0 , 0, 0,  (PTR) MENU_RESET   },
 	{ NM_END,	NULL,				 0 , 0, 0,  (PTR) 0           },
 };
 
@@ -85,6 +231,7 @@ static struct NewMenu MenuStr[]=
 
 S32 GUIFunc_Init( struct Config *cfg UNUSED )
 {
+UBYTE iconbuf[256];
 S32 retval;
 
 	retval = FALSE;
@@ -132,6 +279,40 @@ S32 retval;
 
 	// --
 
+	// Try the executable's own icon first (full path),
+	// then the exe name in the current directory (the
+	// launch drawer's icon), then plain "rVNCd.info"
+
+	iconbuf[0] = 0;
+
+	if ( GetProgramName( iconbuf, sizeof( iconbuf )))
+	{
+		ProgramIcon = (PTR) GetDiskObjectNew( iconbuf );
+
+		if ( ! ProgramIcon )
+		{
+			ProgramIcon = (PTR) GetDiskObjectNew( FilePart( iconbuf ));
+		}
+	}
+
+	if ( ! ProgramIcon )
+	{
+		ProgramIcon = (PTR) GetDiskObjectNew( "rVNCd" );
+	}
+
+	// Last resort: the icon Workbench used to launch us
+
+	if ( ! ProgramIcon && ProgramWB && ( ProgramWB->sm_NumArgs > 0 ))
+	{
+	BPTR olddir;
+
+		olddir = CurrentDir( ProgramWB->sm_ArgList[0].wa_Lock );
+		ProgramIcon = (PTR) GetDiskObjectNew( ProgramWB->sm_ArgList[0].wa_Name );
+		CurrentDir( olddir );
+	}
+
+	// --
+
 	App = NewObject( AppClass->mcc_Class, NULL,
 		MUIA_Application_Author,		"Rene W. Olsen",
 		MUIA_Application_Base,			"rVNCd",
@@ -140,6 +321,7 @@ S32 retval;
 		MUIA_Application_Title,			"rVNCd",
 		MUIA_Application_Version,		& VERSTAG[1],
 		MUIA_Application_Menustrip,		MUI_MakeObject( MUIO_MenustripNM, MenuStr, 0 ),
+		( ProgramIcon ) ? MUIA_Application_DiskObject : TAG_IGNORE,	ProgramIcon,
 		TAG_END
 	);
 
@@ -147,6 +329,12 @@ S32 retval;
 	{
 		goto bailout;
 	}
+
+	// Menu items send their UserData as ReturnID by default, no
+	// notification on MUIA_Application_MenuAction is needed.
+
+	DoMethod( App, MUIM_Notify, MUIA_Application_Iconified, MUIV_EveryTime,
+		App, 2, MUIM_Application_ReturnID, GID_AppIconified );
 
 	DoMethod( App, MUIM_Application_NewInput, & ActiveGUI.gui_SignalBits );
 
@@ -178,6 +366,20 @@ void GUIFunc_Free( struct Config *cfg UNUSED )
 	{
 		MUI_DisposeObject( App );
 		App = NULL;
+	}
+
+	AppClass_Free( cfg );
+
+	if ( MenuAsl )
+	{
+		FreeAslRequest( MenuAsl );
+		MenuAsl = NULL;
+	}
+
+	if ( ProgramIcon )
+	{
+		FreeDiskObject( ProgramIcon );
+		ProgramIcon = NULL;
 	}
 
 	#ifdef _AOS4_
@@ -221,6 +423,107 @@ U32 id;
 				break;
 			}
 
+			case MENU_EXIT:
+			{
+				Program_Running = FALSE;
+				break;
+			}
+
+			case MENU_ICONIFY:
+			{
+				set( App, MUIA_Application_Iconified, TRUE );
+				break;
+			}
+
+			case GID_AppIconify:
+			{
+				set( App, MUIA_Application_Iconified, TRUE );
+				break;
+			}
+
+			case GID_AppIconified:
+			{
+			U32 iconified;
+
+				iconified = TRUE;
+				get( App, MUIA_Application_Iconified, & iconified );
+
+				if ( DoVerbose > 2 )
+				{
+					SHELLBUF_PRINTF1( "Iconify changed : %ld\n", iconified );
+				}
+
+				if (( ! iconified ) && ( Main_Win ))
+				{
+					set( Main_Win, MUIA_Window_Open, TRUE );
+				}
+				break;
+			}
+
+			case MENU_ABOUT:
+			{
+				MUIGUI_OpenAboutWindow( cfg );
+				break;
+			}
+
+			case MENU_ENCS:
+			{
+				cfg->cfg_WinData[WIN_Encodings].Status = WINSTAT_Open;
+				MUIGUI_OpenEncodingsWindow( cfg );
+				break;
+			}
+
+			case MENU_KEY:
+			{
+				cfg->cfg_WinData[WIN_KeyLogger].Status = WINSTAT_Open;
+				MUIGUI_OpenKeyWindow( cfg );
+				break;
+			}
+
+			case MENU_PIX:
+			{
+				cfg->cfg_WinData[WIN_PixelFormat].Status = WINSTAT_Open;
+				MUIGUI_OpenPixelWindow( cfg );
+				break;
+			}
+
+			case MENU_SES:
+			{
+				cfg->cfg_WinData[WIN_Session].Status = WINSTAT_Open;
+				MUIGUI_OpenSessionWindow( cfg );
+				break;
+			}
+
+			case MENU_LOAD:
+			{
+				myMenuLoad( cfg );
+				break;
+			}
+
+			case MENU_SAVE:
+			{
+				Config_Save( cfg, cfg->cfg_Config_Filename );
+				break;
+			}
+
+			case MENU_SAVEAS:
+			{
+				myMenuSaveAs( cfg );
+				break;
+			}
+
+			case MENU_SAVEDEF:
+			{
+				Config_Save( cfg, NULL );
+				break;
+			}
+
+			case MENU_RESET:
+			{
+				myMenuReset( cfg );
+				break;
+			}
+
 			case GID_StartServer:
 			{
 				SHELLBUF_PRINTF( "GID_StartServer\n" );
@@ -235,8 +538,26 @@ U32 id;
 				break;
 			}
 
+			case GID_PageSwitched:
+			{
+				MUIGUI_PageSwitched( cfg );
+				break;
+			}
+
 			default:
 			{
+				if ( MUIGUI_ActionID( cfg, id ))	break;
+				if ( MUIGUI_LogID( cfg, id ))		break;
+				if ( MUIGUI_ScreenID( cfg, id ))	break;
+				if ( MUIGUI_ServerID( cfg, id ))	break;
+				if ( MUIGUI_IPsID( cfg, id ))		break;
+				if ( MUIGUI_IPEditID( cfg, id ))	break;
+				if ( MUIGUI_ProgramID( cfg, id ))	break;
+				if ( MUIGUI_MouseID( cfg, id ))		break;
+				if ( MUIGUI_ProtocolID( cfg, id ))	break;
+				if ( MUIGUI_AboutID( cfg, id ))		break;
+				if ( MUIGUI_WinsID( cfg, id ))		break;
+
 				if ( id )
 				{
 					SHELLBUF_PRINTF1( "MUIID: %08" PRIx32 "\n", id );
@@ -315,7 +636,7 @@ void GUIFunc_Default_Config( struct Config *cfg )
 	cfg->cfg_WinData[WIN_Main].CloseWin = MUIGUI_CloseMainWindow;
 //	cfg->cfg_WinData[WIN_Main].HandleWin = MUIGUI_HandleMainWindow;
 
-	cfg->cfg_WinData[WIN_About].Status = WINSTAT_Open;
+	cfg->cfg_WinData[WIN_About].Status = WINSTAT_Close;
 //	cfg->cfg_WinData[WIN_About].BusyWin = MUIGUI_BusyAboutWindow;
 	cfg->cfg_WinData[WIN_About].OpenWin = MUIGUI_OpenAboutWindow;
 	cfg->cfg_WinData[WIN_About].CloseWin = MUIGUI_CloseAboutWindow;

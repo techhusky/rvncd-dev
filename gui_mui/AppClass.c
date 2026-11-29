@@ -70,7 +70,7 @@ S32 retval;
 		MUIC_Application, 
 		NULL, 
 		sizeof( struct myData ), 
-		myDispatcher
+		(APTR) myDispatcher
 	);
 
 	retval = TRUE;

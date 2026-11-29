@@ -163,7 +163,7 @@ S32 val_tmp;
 
 	if ( val_years )
 	{
-		snprintf( buf_years, 16, "%dy ", val_years );
+		snprintf( buf_years, 16, "%ldy ", val_years );
 	}
 	else
 	{
@@ -174,7 +174,7 @@ S32 val_tmp;
 
 	if ( val_days )
 	{
-		snprintf( buf_days, 16, "%dd ", val_days );
+		snprintf( buf_days, 16, "%ldd ", val_days );
 	}
 	else
 	{
@@ -185,7 +185,7 @@ S32 val_tmp;
 
 	if ( val_hours )
 	{
-		snprintf( buf_hours, 16, "%dh ", val_hours );
+		snprintf( buf_hours, 16, "%ldh ", val_hours );
 	}
 	else
 	{
@@ -196,7 +196,7 @@ S32 val_tmp;
 
 	if ( val_mins )
 	{
-		snprintf( buf_mins, 16, "%dm ", val_mins );
+		snprintf( buf_mins, 16, "%ldm ", val_mins );
 	}
 	else
 	{
@@ -207,7 +207,7 @@ S32 val_tmp;
 
 	if (( cur.Seconds ) || (( ! val_years ) && ( ! val_days ) && ( ! val_hours ) && ( ! val_mins )))
 	{
-		snprintf( buf_secs, 16, "%" PRIu32 "s ", cur.Seconds );
+		snprintf( buf_secs, 16, "%lus ", cur.Seconds );
 	}
 	else
 	{

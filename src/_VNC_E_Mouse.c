@@ -141,6 +141,10 @@ S32 v2;
 		goto bailout;
 	}
 
+	// -- Make sure the captured screen can receive input
+
+	myScreenActivate( cfg );
+
 	// -- Check if our Active screen is Front Most
 
 	IOReq = cfg->NetRead_InputIOReq;

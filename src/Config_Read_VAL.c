@@ -96,6 +96,12 @@ S32 val;
 			break;
 		}
 
+		case CFGID_Program_WinMainStatus:
+		{
+			cfg->MainWinState = val;
+			break;
+		}
+
 		// Server
 		case CFGID_Server_EncRRE:
 		{

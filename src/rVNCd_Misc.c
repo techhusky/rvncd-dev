@@ -69,6 +69,33 @@ S32 error;
 
 // --
 
+#ifndef _AOS4_
+// AOS3 version of the "user(s) connected" quit confirmation.
+// Returns TRUE if the user confirmed the quit.
+// EasyRequest returns 0 for the rightmost gadget (_Yes).
+
+static S32 myQuitRequest( struct Config *cfg )
+{
+struct EasyStruct es;
+LONG args[1];
+S32 rc;
+
+	args[0] = cfg->UserCount;
+
+	es.es_StructSize	= sizeof( struct EasyStruct );
+	es.es_Flags			= 0;
+	es.es_Title			= "rVNCd";
+	es.es_TextFormat	= "There are %ld user(s) connected\nAre you sure you want to Quit?";
+	es.es_GadgetFormat	= "_No|_Yes";
+
+	rc = EasyRequestArgs( NULL, & es, NULL, (APTR) & args );
+
+	return( rc == 0 );
+}
+#endif
+
+// --
+
 void Func_Quit( struct Config *cfg )
 {
 	// Todo .. started on Quit gui .. but never finished it
@@ -112,7 +139,7 @@ void Func_Quit( struct Config *cfg )
 			TDR_Arg1, cfg->UserCount,
 			TAG_END ) == 0 )
 		#else
-		#warning fix me
+		if ( myQuitRequest( cfg ))
 		#endif
 		{
 			#ifndef _AOS3_
@@ -665,6 +692,35 @@ S32 err;
 bailout:
 
 	return( rc );
+}
+
+// --
+
+// -- Bring the captured screen to the front so it receives input
+
+void myScreenActivate( struct Config *cfg )
+{
+struct Screen *scr;
+S32 lock;
+
+	scr = cfg->GfxRead_Screen_Adr;
+
+	if ( ! scr )
+	{
+		return;
+	}
+
+	lock = LockIBase( 0 );
+
+	if ( IntuitionBase->FirstScreen == scr )
+	{
+		UnlockIBase( lock );
+		return;
+	}
+
+	UnlockIBase( lock );
+
+	ScreenToFront( scr );
 }
 
 // --

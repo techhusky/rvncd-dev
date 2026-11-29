@@ -10,11 +10,11 @@
 
 // --
 
-//struct Library *			AslBase				= NULL;
+struct Library *			AslBase				= NULL;
 struct Library *			DataTypesBase		= NULL;
 //struct Library *			DiskfontBase		= NULL;
 struct GfxBase *			GfxBase				= NULL;
-//struct Library *			IconBase			= NULL;
+struct Library *			IconBase			= NULL;
 struct IntuitionBase *		IntuitionBase		= NULL;
 struct Library *			KeymapBase			= NULL;
 
@@ -35,13 +35,13 @@ S32 retval;
 
 	retval = FALSE;
 
-//	AslBase = OpenLibrary( "asl.library", 39 );
-//
-//	if ( ! AslBase )
-//	{
-//		Log_PrintF( cfg, LOGTYPE_Error, "Error opening asl library (v39)" );
-//		goto bailout;
-//	}
+	AslBase = OpenLibrary( "asl.library", 39 );
+
+	if ( ! AslBase )
+	{
+		Log_PrintF( cfg, LOGTYPE_Error, "Error opening asl library (v39)" );
+		goto bailout;
+	}
 
 	DataTypesBase = OpenLibrary( "datatypes.library", 30 );
 
@@ -59,21 +59,22 @@ S32 retval;
 //		goto bailout;
 //	}
 
-	GfxBase = (PTR) OpenLibrary( "graphics.library", 30 );
+	// GetRGB32 used for CLUT screens requires V39
+	GfxBase = (PTR) OpenLibrary( "graphics.library", 39 );
 
 	if ( ! GfxBase )
 	{
-		Log_PrintF( cfg, LOGTYPE_Error, "Error opening graphics library (v30)" );
+		Log_PrintF( cfg, LOGTYPE_Error, "Error opening graphics library (v39)" );
 		goto bailout;
 	}
 
-//	IconBase = (PTR) OpenLibrary( "icon.library", 39 );
-//
-//	if ( ! IconBase )
-//	{
-//		Log_PrintF( cfg, LOGTYPE_Error, "Error opening icon library (v39)" );
-//		goto bailout;
-//	}
+	IconBase = (PTR) OpenLibrary( "icon.library", 39 );
+
+	if ( ! IconBase )
+	{
+		Log_PrintF( cfg, LOGTYPE_Error, "Error opening icon library (v39)" );
+		goto bailout;
+	}
 
 	IntuitionBase = (PTR) OpenLibrary( "intuition.library", 30 );
 
@@ -126,11 +127,11 @@ void System_Free( void )
 		IntuitionBase = NULL;
 	}
 
-//	if ( IconBase )
-//	{
-//		CloseLibrary( IconBase );
-//		IconBase = NULL;
-//	}
+	if ( IconBase )
+	{
+		CloseLibrary( IconBase );
+		IconBase = NULL;
+	}
 
 	if ( GfxBase )
 	{
@@ -138,23 +139,17 @@ void System_Free( void )
 		GfxBase = NULL;
 	}
 
-//	if ( DiskfontBase )
-//	{
-//		CloseLibrary( DiskfontBase );
-//		DiskfontBase = NULL;
-//	}
-
 	if ( DataTypesBase )
 	{
 		CloseLibrary( DataTypesBase );
 		DataTypesBase = NULL;
 	}
 
-//	if ( AslBase )
-//	{
-//		CloseLibrary( AslBase );
-//		AslBase = NULL;
-//	}
+	if ( AslBase )
+	{
+		CloseLibrary( AslBase );
+		AslBase = NULL;
+	}
 }
 
 // --

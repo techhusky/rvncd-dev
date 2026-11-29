@@ -505,12 +505,25 @@ void mySetEncoding_Format( struct Config *cfg, enum VNCPix Format )
 				break;
 			}
 
+			case VNCPix_CLUT:
+			{
+				// CLUT screens get palette expanded into
+				// 0x00RRGGBB chunky while reading tiles
+				mySetEncoding_Message( cfg, & myRGB888, FALSE );
+				break;
+			}
+
 			default:
 			{
 				if ( Format )
 				{
 					Log_PrintF( cfg, LOGTYPE_Error, "Unsupported Amiga Pixel Format : %ld", Format );
 				}
+
+				// Unrecognized screen mode (eg. CLUT or R5G5B5)
+				// Fallback to a valid default format and let
+				// the graphics system convert tiles while reading
+				mySetEncoding_Message( cfg, & myRGB888, FALSE );
 				break;
 			}
 		}

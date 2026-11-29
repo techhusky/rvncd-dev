@@ -402,7 +402,7 @@ S32 a, b, c, d, s;
 			continue;
 		}
 
-		if ( sscanf( addrbuf, "%d.%d.%d.%d", & a, & b, & c, & d ) != 4 )
+		if ( sscanf( addrbuf, "%ld.%ld.%ld.%ld", & a, & b, & c, & d ) != 4 )
 		{
 			Log_PrintF( cfg, LOGTYPE_Error, "Server: Invalid IP format" );
 			continue;
@@ -667,6 +667,9 @@ S32 stat;
 	}
 
 	myProcess_Free( Config );
+
+	// 0 = off, 1 = starting, 2 = running, 3 = shutting down
+	Config->cfg_ServerStatus = PROCESS_Stopped;
 
 	// Refresh GUI
 	Program_SigFlags |= PRGFLAG_Refresh_Status;

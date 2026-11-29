@@ -12,6 +12,7 @@
 
 STR							OrgTaskName			= NULL;
 struct Task *				Program_Task		= NULL;
+struct WBStartup *			ProgramWB			= NULL;
 
 S32							Program_Running		= FALSE;
 U32							Program_SigFlags	= 0;
@@ -53,7 +54,7 @@ BPTR newdir;
 		Signal( task, SIGBREAKF_CTRL_D | SIGBREAKF_CTRL_E );
 		Permit();
 		// Can't use SHELLPRINT here
-		printf( "rVNCd is Allready running\n" );
+		printf( "rVNCd is already running\n" );
 		return( 0 );
 	}
 
@@ -150,9 +151,11 @@ BPTR newdir;
 	// ----
 	// Application
 
+	ProgramWB = ( argc == 0 ) ? (PTR) argv : NULL;
+
 	#ifdef HAVE_APPLIB
 
-	if ( ! App_Init( cfg, ( argc == 0 ) ? (PTR) argv : NULL ))
+	if ( ! App_Init( cfg, ProgramWB ))
 	{
 		SHELLBUF_PRINTF( "App_Init() failed\n" );
 		goto bailout;
@@ -293,18 +296,23 @@ BPTR newdir;
 
 		mask = Wait( mask );
 
-		#ifndef _AOS3_
 		// VBCC's clib do not like we use CTRL+C
-		// disabling it for now, use gui/cx too quit
+		// SIGINT is ignored above so stdio wont abort,
+		// but handle the break signal ourself so the
+		// program can always be killed from CLI.
 		if ( mask & SIGBREAKF_CTRL_C )
 		{
 			Func_Quit( cfg );
 		}
-		#endif
 
 		if (( mask & ( SIGBREAKF_CTRL_D | SIGBREAKF_CTRL_E )) == ( SIGBREAKF_CTRL_D | SIGBREAKF_CTRL_E ))
 		{
 			// Someone tryed to start us again.
+
+			if ( DoVerbose > 2 )
+			{
+				SHELLBUF_PRINTF( "Reopen request\n" );
+			}
 
 			#ifdef WIN_Main
 			cfg->cfg_WinData[WIN_Main].Status = WINSTAT_Open;

@@ -73,7 +73,14 @@ S32 error;
 
 	if ( Main_Win )
 	{
+		if ( DoVerbose > 2 )
+		{
+			SHELLBUF_PRINTF1( "Reopen Main Window, Status %ld\n", cfg->cfg_WinData[WIN_Main].Status );
+		}
+
+		set( App, MUIA_Application_Iconified, FALSE );
 		set( Main_Win, MUIA_Window_Open, TRUE );
+	Log_PrintF( cfg, LOGTYPE_Info|LOGTYPE_Event, "openmain %p stat %ld", Main_Win, cfg->cfg_WinData[WIN_Main].Status );
 		error = TRUE;
 		goto bailout;
 	}
@@ -182,8 +189,11 @@ S32 error;
 //	DoMethod( PageList, MUIM_NList_Insert, PageTitles, -1, MUIV_NList_Insert_Bottom, 0 );
 	DoMethod( App, OM_ADDMEMBER, Main_Win );
 
-	DoMethod( PageList, MUIM_Notify, MUIA_NList_Active, MUIV_EveryTime, 
+	DoMethod( PageList, MUIM_Notify, MUIA_NList_Active, MUIV_EveryTime,
 		PagePage, 3, MUIM_NoNotifySet, MUIA_Group_ActivePage, MUIV_TriggerValue );
+
+	DoMethod( PageList, MUIM_Notify, MUIA_NList_Active, MUIV_EveryTime,
+		App, 2, MUIM_Application_ReturnID, GID_PageSwitched );
 
 	DoMethod( Main_Win, MUIM_Notify, MUIA_Window_CloseRequest, TRUE,
 		App, 2, MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit );
@@ -195,6 +205,19 @@ S32 error;
 		App, 2, MUIM_Application_ReturnID, GID_StopServer );
 
 	set( Main_Win, MUIA_Window_Open, TRUE );
+
+	// Defer iconify into the input loop, the same context as the
+	// Iconify menu item which un-iconifies correctly
+
+	if ( cfg->cfg_WinData[WIN_Main].Status == WINSTAT_Iconifyed )
+	{
+		if ( DoVerbose > 2 )
+		{
+			SHELLBUF_PRINTF1( "Iconify App, Status %ld\n", cfg->cfg_WinData[WIN_Main].Status );
+		}
+
+		DoMethod( App, MUIM_Application_ReturnID, GID_AppIconify );
+	}
 
 	error = FALSE;
 
@@ -215,6 +238,26 @@ void MUIGUI_CloseMainWindow( struct Config *cfg UNUSED )
 	}
 
 	// --
+}
+
+// --
+
+void GUIFunc_RefreshStats( struct Config *cfg, struct CommandRefresh *msg );
+
+void MUIGUI_PageSwitched( struct Config *cfg )
+{
+S32 page;
+
+	page = 0;
+
+	get( PageList, MUIA_NList_Active, & page );
+
+	// "Server Stats" page
+
+	if ( page == 5 )
+	{
+		GUIFunc_RefreshStats( cfg, NULL );
+	}
 }
 
 // --

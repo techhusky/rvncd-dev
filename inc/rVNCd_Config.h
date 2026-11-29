@@ -29,6 +29,7 @@ enum CFGID
 	CFGID_Program_DisableGUI,
 	CFGID_Program_DisableARexx,
 	CFGID_Program_DisableCxBroker,
+	CFGID_Program_WinMainStatus,
 
 	// Server
 	CFGID_Server_Port,
@@ -51,6 +52,7 @@ enum CFGID
 	CFGID_Server_SendTileBuffer,
 	CFGID_Server_DisableBlanker,
 	CFGID_Server_DelayFrequency,
+	CFGID_Server_Screen,
 
 	// Log
 	CFGID_Log_Enable,
@@ -186,6 +188,7 @@ struct Settings
 	U8			TileScanMethod;						// Save : 
 	char		Name[MAX_SERVERNAME+1];				// Save
 	char		Password[MAX_SERVERPASSWORD+1];		// Save
+	char		ScreenName[MAX_SCREENNAME+1];		// Save : "" = default, "#n" = screen list index
 };
 
 // --
@@ -288,6 +291,7 @@ struct Config
 	U8						cfg_SessionUsed;
 	U8						cfg_UserConnectSignal;
 	U8						cfg_UserDisconnectSignal;
+	U8						NetSend_ScreenLost;
 	U8						cfg_SettingChanged;
 	U8						cfg_KickUser;
 	U8						cfg_ServerCursorStat;				// Internal Status
@@ -307,6 +311,8 @@ struct Config
 	struct Task *			GfxRead_Exit;
 	S32						GfxRead_DelayFrequency;				// Save
 	struct Screen *			GfxRead_PubScreenAdr;
+	struct Screen *			GfxRead_Screen_Selected;			// Sticky "#n" screen
+	char					GfxRead_Screen_SelectedName[MAX_SCREENNAME+1];
 	S32						GfxRead_Screen_SupportChange;
 	S32						GfxRead_Screen_TileSize;			// Tile Pixel size .. ie 64x64
 	S32						GfxRead_Encode_ActivePixelSet;
@@ -341,6 +347,11 @@ struct Config
 	S32						GfxRead_Encode_BlueShift;
 	STR						GfxRead_Encode_FuncName;
 	S32						(*GfxRead_Encode_RenderTile)	( struct Config *cfg, PTR buf, U32 tilenr );
+	U32						GfxRead_Palette[256];			// CLUT : Pen -> 0x00RRGGBB
+	U32						GfxRead_PaletteTab[256*3];		// CLUT : GetRGB32 scratch
+	U8						GfxRead_Screen_IsP96;			// 1 = RTG bitmap, 0 = native chipset
+	struct RastPort *		GfxRead_TempRP;					// ReadPixelArray8 temp rastport
+	U8 *					GfxRead_PenBuffer;					// ReadPixelArray8 pen scratch
 
 	// -- Net Send Task
 	struct Task *			NetSend_Task;
@@ -357,6 +368,9 @@ struct Config
 	struct Library *		NetSend_SocketBase;
 	struct SocketIFace *	NetSend_ISocket;
 	S32						NetSend_ScreenCurrentTile;
+	U8						NetSend_DesktopSize;					// Client supports DesktopSize (-223)
+	S32						NetSend_FBWidth;					// Framebuffer size last sent
+	S32						NetSend_FBHeight;
 	S32						NetSend_ClientProtocol;
 	U8						NetSend_Encodings1[ ENCODE_LAST ];			// Fast 'enum VNCEncoding' Enable test
 	struct myEncNode		NetSend_Encodings2[ ENCODE_LAST ];			// Sorted Encoding list

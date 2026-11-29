@@ -45,6 +45,12 @@ STR str;
 			break;
 		}
 
+		case CFGID_Server_Screen:
+		{
+			str = cfg->cfg_Disk_Settings.ScreenName;
+			break;
+		}
+
 		case CFGID_Action_ProgramStart:
 		{
 			str = ActionBuffer_ProgramStart;

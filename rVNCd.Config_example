@@ -32,6 +32,7 @@
  EncZLIB = 1
  SendBell = 0
  Password = ""
+ Screen = ""
  TileSize = 64
  AutoStart = 0
  Protocol33 = 1

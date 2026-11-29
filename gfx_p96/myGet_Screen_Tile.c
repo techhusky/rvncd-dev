@@ -1,4 +1,3 @@
-
 /*
 ** SPDX-License-Identifier: GPL-3.0-or-later
 ** Copyright (c) 2023-2025 Rene W. Olsen < renewolsen @ gmail . com >
@@ -10,8 +9,56 @@
 
 // --
 
+// CLUT screens only store pen values, not RGB data.
+// Fetch the screen palette so pens can be expanded
+// into the chunky 0x00RRGGBB format ourselves.
+
+static void myRead_Palette( struct Config *cfg, struct Screen *scr )
+{
+struct ColorMap *cm;
+U32 *pal;
+U32 *tab;
+U32 n;
+U32 i;
+
+	cm = scr->ViewPort.ColorMap;
+
+	if ( ! cm )
+	{
+		return;
+	}
+
+	n = cm->Count;
+
+	if ( n > 256 )
+	{
+		n = 256;
+	}
+
+	tab = cfg->GfxRead_PaletteTab;
+
+	GetRGB32( cm, 0, n, tab );
+
+	pal = cfg->GfxRead_Palette;
+
+	for( i=0 ; i<n ; i++ )
+	{
+		pal[i]	= (( tab[i*3+0] >>  8 ) & 0x00ff0000 )
+				| (( tab[i*3+1] >> 16 ) & 0x0000ff00 )
+				| (( tab[i*3+2] >> 24 ) & 0x000000ff );
+	}
+
+	for( ; i<256 ; i++ )
+	{
+		pal[i] = 0;
+	}
+}
+
+// --
+
 void myGet_Screen_Tile( struct Config *cfg, struct Screen *scr, U32 tilenr, U8 *buf1, S32 size )
 {
+struct RenderInfo ri;
 struct TileInfo *ti;
 S32 sx;
 S32 sy;
@@ -41,23 +88,107 @@ S32 ts;
 		memset( buf1, 0, size );
 	}
 
-	// P96
-	struct RenderInfo ri;
+	if ( cfg->GfxRead_Screen_Format == VNCPix_CLUT )
+	{
+		U32 *pal;
+		U32 *dst;
+		U32 i;
 
-	ri.Memory		= buf1;
-	ri.BytesPerRow	= cfg->GfxRead_Encode_FormatSize * ts;
-	ri.RGBFormat	= cfg->GfxRead_Encode_Format2;
+		// CLUT screens store pen values, not RGB data.
+		myRead_Palette( cfg, scr );
 
-	p96ReadPixelArray(
-		& ri, 				// ri
-		0,					// DestX, 
-		0,					// DestY, 
-		& scr->RastPort,	// rp 
-		sx,					// SrcX, 
-		sy,					// SrcY, 
-		ti[tilenr].W,		// SizeX (Width)
-		ti[tilenr].H		// SizeY (Height)
-	);
+		pal = cfg->GfxRead_Palette;
+		dst = (PTR) buf1;
+
+		if ( cfg->GfxRead_Screen_IsP96 )
+		{
+			// P96 : read pen values, 1 byte per pixel
+
+			ri.Memory		= buf1;
+			ri.BytesPerRow	= ts;
+			ri.RGBFormat	= RGBFB_CLUT;
+
+			p96ReadPixelArray(
+				& ri, 				// ri
+				0,					// DestX,
+				0,					// DestY,
+				& scr->RastPort,	// rp
+				sx,					// SrcX,
+				sy,					// SrcY,
+				ti[tilenr].W,		// SizeX (Width)
+				ti[tilenr].H		// SizeY (Height)
+			);
+
+			// Expand pens to chunky pixels in place, backwards
+			// so the new 4 byte pixels do not overwrite the pens
+			// still to be read
+
+			for( i = ts*ts ; i-- ; )
+			{
+				dst[i] = pal[ buf1[i] ];
+			}
+		}
+		else
+		{
+			// Native chipset screen : planar bitplanes.
+			// ReadPixelArray8() returns pen values, rows are
+			// padded to RASSIZE( W, 1 ) bytes.
+
+			struct RastPort *trp = cfg->GfxRead_TempRP;
+			U8 *pens = cfg->GfxRead_PenBuffer;
+			U32 W = ti[tilenr].W;
+			U32 H = ti[tilenr].H;
+			U32 stride;
+			U32 x;
+			U32 y;
+
+			if ( trp && pens )
+			{
+				ReadPixelArray8(
+					& scr->RastPort,		// rp
+					(UWORD) sx,			// xstart
+					(UWORD) sy,			// ystart
+					(UWORD) ( sx + W - 1 ),	// xstop
+					(UWORD) ( sy + H - 1 ),	// ystop
+					pens,				// array
+					trp					// temprp
+				);
+
+				// Rows are padded to a multiple of 16 bytes
+				stride = ( W + 15 ) & ~15;
+
+				for( y=0 ; y<ts ; y++ )
+				{
+					for( x=0 ; x<ts ; x++ )
+					{
+						dst[y*ts+x] = ( ( x<W ) && ( y<H ) ) ? pal[ pens[y*stride+x] ] : 0;
+					}
+				}
+			}
+			else
+			{
+				memset( buf1, 0, size );
+			}
+		}
+	}
+	else
+	{
+		// P96
+		ri.Memory		= buf1;
+		ri.BytesPerRow	= cfg->GfxRead_Encode_FormatSize * ts;
+		ri.RGBFormat	= cfg->GfxRead_Encode_Format2;
+
+		p96ReadPixelArray(
+			& ri, 				// ri
+			0,					// DestX, 
+			0,					// DestY, 
+			& scr->RastPort,	// rp 
+			sx,					// SrcX, 
+			sy,					// SrcY, 
+			ti[tilenr].W,		// SizeX (Width)
+			ti[tilenr].H		// SizeY (Height)
+		);
+	}
 }
 
 // --

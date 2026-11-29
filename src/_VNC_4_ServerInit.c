@@ -72,6 +72,9 @@ S32 rc;
 		sim->sim_Height		= cfg->GfxRead_Screen_PageHeight;
 	}
 
+	cfg->NetSend_FBWidth	= sim->sim_Width;
+	cfg->NetSend_FBHeight	= sim->sim_Height;
+
 	sim->sim_BitsPerPixel	= cfg->GfxRead_Encode_ActivePixel.pm_BitsPerPixel;
 	sim->sim_Depth			= cfg->GfxRead_Encode_ActivePixel.pm_Depth;
 	sim->sim_BigEndian		= cfg->GfxRead_Encode_ActivePixel.pm_BigEndian;
