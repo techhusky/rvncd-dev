@@ -111,7 +111,7 @@ BPTR o;
 		o = DupFileHandle( Output() );
 		#else
 		i = Open( "NIL:", MODE_NEWFILE );
-		o = 0;
+		o = Open( "NIL:", MODE_NEWFILE );
 		#endif
 
 		if (( i ) && ( o ))

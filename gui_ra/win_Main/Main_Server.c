@@ -73,6 +73,9 @@ Object *o;
 				End,
 			End,
 
+			LAYOUT_AddChild,				Server_ProtocolControls( cfg ),
+			CHILD_WeightedHeight,			0,
+
 			LAYOUT_AddChild,					NewObject( LayoutClass, NULL,
 				LAYOUT_Orientation,				LAYOUT_ORIENT_VERT,
 				LAYOUT_BevelStyle,				BVS_GROUP,
@@ -139,42 +142,6 @@ Object *o;
 					End,
 					CHILD_Label,				NewObject( LabelClass, NULL,
 						LABEL_Text,				"Send Bell",
-					End,
-
-					LAYOUT_AddChild,			NewObject( LayoutClass, NULL,
-					End,
-				End,
-
-				LAYOUT_AddChild,				NewObject( LayoutClass, NULL,
-					LAYOUT_Orientation,			LAYOUT_ORIENT_VERT,
-					LAYOUT_BevelStyle,			BVS_GROUP,
-					LAYOUT_Label,				"Server Support",
-
-					LAYOUT_AddChild,			GUIObjects[ GID_Support_RRE ] = NewObject( CheckBoxClass, NULL,
-						GA_ID,					GID_Support_RRE,
-						GA_RelVerify,			TRUE,
-						GA_Selected,			( cfg->cfg_Disk_Settings.RRE ) ? 1 : 0,
-					End,
-					CHILD_Label,				NewObject( LabelClass, NULL,
-						LABEL_Text,				"RRE",
-					End,
-
-					LAYOUT_AddChild,			GUIObjects[ GID_Support_ZLib ] = NewObject( CheckBoxClass, NULL,
-						GA_ID,					GID_Support_ZLib,
-						GA_RelVerify,			TRUE,
-						GA_Selected,			( cfg->cfg_Disk_Settings.ZLib ) ? 1 : 0,
-					End,
-					CHILD_Label,				NewObject( LabelClass, NULL,
-						LABEL_Text,				"ZLib",
-					End,
-
-					LAYOUT_AddChild,			GUIObjects[ GID_Support_RichCursor ] = NewObject( CheckBoxClass, NULL,
-						GA_ID,					GID_Support_RichCursor,
-						GA_RelVerify,			TRUE,
-						GA_Selected,			( cfg->cfg_Disk_Settings.RichCursor ) ? 1 : 0,
-					End,
-					CHILD_Label,				NewObject( LabelClass, NULL,
-						LABEL_Text,				"Rich Cursor",
 					End,
 
 					LAYOUT_AddChild,			NewObject( LayoutClass, NULL,

@@ -39,7 +39,12 @@ U32 mask;
 
 				cfg->cfg_KickUser = 1;
 
-				Signal( cfg->NetSend_Task, NET_EXIT_SIGNAL );
+				Forbid();
+				if ( cfg->NetSend_Task )
+				{
+					Signal( cfg->NetSend_Task, NET_EXIT_SIGNAL );
+				}
+				Permit();
 			}
 		}
 	}
@@ -132,7 +137,7 @@ S32 stat;
 		Delay( 2 );
 	}
 
-	Parent = sm->Parent;
+	Parent = NULL;
 	Config = sm->Config;
 
 	//--------
@@ -148,7 +153,7 @@ S32 stat;
 		Config->cfg_WatchDogStatus = PROCESS_Running;
 
 		// Set signal after Status
-		Signal( Parent, SIGBREAKF_CTRL_E );
+		Process_ReplyStart( sm, TRUE );
 
 		// --
 
@@ -158,11 +163,7 @@ S32 stat;
 
 		// --
 
-		Config->cfg_WatchDogStatus = PROCESS_Stopping;
-
-		Parent = Config->WatchDog_Exit;
-
-		Config->WatchDog_Task = NULL;
+		Parent = Process_BeginCleanup( & Config->cfg_WatchDogStatus, & Config->WatchDog_Task, & Config->WatchDog_Exit );
 	}
 
 	myProcess_Free( Config );
@@ -171,7 +172,11 @@ S32 stat;
 
 	//--------
 
-	if ( Parent )
+	if ( ! stat )
+	{
+		Process_ReplyStart( sm, FALSE );
+	}
+	else if ( Parent )
 	{
 		Forbid();
 		Signal( Parent, SIGBREAKF_CTRL_F );
@@ -185,8 +190,7 @@ S32 myStart_WatchDog( struct Config *cfg )
 struct StartMessage msg;
 struct Process *process;
 S32 error;
-U32 mask;
-U32 wait;
+S32 signal;
 
 	error = TRUE;
 
@@ -205,7 +209,13 @@ U32 wait;
 
 	if ( cfg->cfg_WatchDogStatus == PROCESS_Stopped )
 	{
+		signal = AllocSignal( -1 );
+		if ( signal < 0 )
+		{
+			return( TRUE );
+		}
 		msg.Parent = FindTask( NULL );
+		msg.Signal = 1UL << signal;
 		msg.Config = cfg;
 
 		#ifdef _AOS4_
@@ -236,28 +246,12 @@ U32 wait;
 			process->pr_Task.tc_UserData = & msg;
 			#endif
 
-			wait = SIGBREAKF_CTRL_E | SIGBREAKF_CTRL_F ;
-
-			while( TRUE )
-			{
-				mask = Wait( wait );
-
-				// CTRL+E is meaning every thing is okey
-				if ( mask & SIGBREAKF_CTRL_E )
-				{
-					break;
-				}
-
-				// CTRL+F is means failure
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-			}
+			Wait( msg.Signal );
+			error = ! msg.Started;
 		}
+		FreeSignal( signal );
 	}
-
-	if ( cfg->cfg_WatchDogStatus == PROCESS_Running )
+	else if ( cfg->cfg_WatchDogStatus == PROCESS_Running )
 	{
 		error = FALSE;
 	}
@@ -269,66 +263,7 @@ U32 wait;
 
 void myStop_WatchDog( struct Config *cfg )
 {
-U32 mask;
-S32 cnt;
-
-	if ( DoVerbose > 2 )
-	{
-		SHELLBUF_PRINTF( "myStop_WatchDog\n" );
-	}
-
-	// 0 = off, 1 = starting, 2 = running, 3 = shutting down
-	if ( cfg->cfg_WatchDogStatus != PROCESS_Stopped )
-	{
-		while(( cfg->cfg_WatchDogStatus == PROCESS_Starting ) 
-		||	  ( cfg->cfg_WatchDogStatus == PROCESS_Stopping ))
-		{
-			Delay( 2 );
-		}
-
-		if ( cfg->cfg_WatchDogStatus == PROCESS_Running )
-		{
-			cfg->WatchDog_Exit = FindTask( NULL );
-
-			if ( DoVerbose > 2 )
-			{
-				SHELLBUF_PRINTF( "WatchDog: Sending CTRL+D+E\n" );
-			}
-
-			// Clear CTRL+F
-			SetSignal( 0L, SIGBREAKF_CTRL_F );
-
-			// Send Break Signal(s)
-			Signal( cfg->WatchDog_Task, NET_EXIT_SIGNAL );
-
-			cnt = 0;
-
-			while( TRUE )
-			{
-				mask = CheckSignal( SIGBREAKF_CTRL_F );
-
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-				else
-				{
-					Delay( 5 );
-
-					if ( ! ( ++cnt % 50 ))
-					{
-						Signal( cfg->WatchDog_Task, NET_EXIT_SIGNAL );
-						SHELLBUF_PRINTF1( "\rmyStop_WatchDog still waiting : %d", cnt );
-					}
-				}
-			}
-
-			if ( cnt >= 50 )
-			{
-				SHELLBUF_PRINTF( "\n" );
-			}
-		}
-	}
+	Process_Stop( & cfg->cfg_WatchDogStatus, & cfg->WatchDog_Task, & cfg->WatchDog_Exit, NULL, "WatchDog" );
 }
 
 // --

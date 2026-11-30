@@ -124,6 +124,16 @@ S32 rc;
 			break;
 		}
 
+#ifdef _AOS4_
+		case RFB_ULTRA_FILE_TRANSFER:
+			stat = RVNCUltraFileRead(cfg);
+			break;
+#endif
+
+		case RFB_SET_DESKTOP_SIZE:
+			stat = VNC_SetDesktopSize ( cfg );
+			break;
+
 		case 6: // Clipboard
 		{
 			if ( DoVerbose > 2 )

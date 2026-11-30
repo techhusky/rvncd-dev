@@ -24,14 +24,11 @@ enum
 	GID_Session_Read,
 	GID_Session_Send,
 	GID_Session_Tiles,
-	GID_Session_Rich,
-	GID_Session_ZLib,
-	GID_Session_RRE,
-	GID_Session_Raw,
 	GID_Session_Connect,
 	GID_Session_Duration,
 
-	GID_LAST
+	GID_Session_Encoding,
+	GID_LAST = GID_Session_Encoding + SESSION_TILE_COUNT
 };
 
 // --

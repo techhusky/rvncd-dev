@@ -38,33 +38,18 @@ struct RRERect
 
 // --
 
-static U16 find_background_color( struct Config *cfg ) 
-{
-U16 *data;
-U16 col;
-
-	/* Simple choice: top-left pixel. 
-		Optional: use a small histogram to find dominant color */
-
-	data = (PTR) cfg->NetSend_EncBuffer;
-
-	col = data[0];
-
-	return( col );
-}
-
-// --
-
-S32 myEnc_RRE_16( struct Config *cfg, struct UpdateNode *un, U32 tilenr )
+S32 myEnc_RRE_16( struct Config *cfg, struct UpdateNode *un, U32 tilenr, enum VNCEncoding encoding )
 {
 struct RREHeader *header;
-struct RRERect *rects;
-struct RRERect *rect;
+U8 *rects;
 struct TileInfo *ti;
 U16 *colbuf;
 S32 datalen;
 U32 rectcnt;
 U32 rectmax;
+U32 rectsize;
+S32 capacity;
+S32 compact;
 U16 bgcol;
 U16 col;
 S32 run;
@@ -128,16 +113,27 @@ S32 h;
 	}
 	#endif
 
-	// Setup output buffers
-	header	= (PTR) & cfg->NetSend_SendBuffer[ 0 ];
-	rects	= (PTR) & cfg->NetSend_SendBuffer[ sizeof( struct RREHeader ) ];
+	compact = encoding == ENCODE_CoRRE;
+	if ( w <= 0 || h <= 0 || ( compact && ( w > 255 || h > 255 )))
+	{
+		goto bailout;
+	}
 
-	// 
-	colbuf	= (PTR) cfg->NetSend_EncBuffer;
-	bgcol	= find_background_color( cfg );
+	// Stop when the encoded rectangle would exceed Raw or the output buffer.
+	capacity = MIN( cfg->NetSend_SendBufferSize, 12 + w * h * (S32)sizeof( U16 ));
+	if ( capacity < (S32)sizeof( struct RREHeader ))
+	{
+		goto bailout;
+	}
 
-	//  calc size when it becomes bigger than RAW Data
-	rectmax	= ((( w * h * sizeof( U16 )) - sizeof( struct RREHeader )) / sizeof( struct RRERect ));
+	header = (PTR) cfg->NetSend_SendBuffer;
+	rects = cfg->NetSend_SendBuffer + sizeof( struct RREHeader );
+	colbuf = (PTR) cfg->NetSend_EncBuffer;
+	colbuf += ( y - ti->Y ) * ti->W + ( x - ti->X );
+	bgcol = colbuf[0];
+
+	rectsize = compact ? sizeof( U16 ) + 4 : sizeof( struct RRERect );
+	rectmax = ( capacity - sizeof( struct RREHeader )) / rectsize;
 	rectcnt = 0;
 
 	for( ry=0 ; ry<h ; ry++ )
@@ -161,12 +157,24 @@ S32 h;
 					run++;
 				}
 
-				rect = & rects[ rectcnt++ ];
-				rect->color = col;
-				rect->x = rx;
-				rect->y = ry;
-				rect->w = run;
-				rect->h = 1;
+				U8 *out = rects + rectsize * rectcnt++;
+				if ( compact )
+				{
+					memcpy( out, & col, sizeof( col ));
+					out[sizeof( col ) + 0] = rx;
+					out[sizeof( col ) + 1] = ry;
+					out[sizeof( col ) + 2] = run;
+					out[sizeof( col ) + 3] = 1;
+				}
+				else
+				{
+					struct RRERect *rect = (PTR) out;
+					rect->color = col;
+					rect->x = rx;
+					rect->y = ry;
+					rect->w = run;
+					rect->h = 1;
+				}
 				rx += run;
 			}
 			else
@@ -181,18 +189,18 @@ S32 h;
 	header->br_YPos		= y;
 	header->br_Width	= w;
 	header->br_Height	= h;
-	header->br_Encoding	= 2; // RRE
+	header->br_Encoding	= compact ? 4 : 2;
 	header->BGColor		= bgcol;
 	header->Rects		= rectcnt;
 
 	// --
 
 	datalen  = sizeof( struct RREHeader );
-	datalen += sizeof( struct RRERect ) * rectcnt;
+	datalen += rectsize * rectcnt;
 
 	cfg->SessionStatus.si_Pixels_Send += w*h;
 	cfg->SessionStatus.si_Tiles_Total++;
-	cfg->SessionStatus.si_Tiles_RRE++;
+	cfg->SessionStatus.si_Tiles[encoding]++;
 
 	// --
 

@@ -127,7 +127,7 @@ S32 h;
 
 	cfg->SessionStatus.si_Pixels_Send += w*h;
 	cfg->SessionStatus.si_Tiles_Total++;
-	cfg->SessionStatus.si_Tiles_Raw++;
+	cfg->SessionStatus.si_Tiles[ENCODE_Raw]++;
 
 	// --
 

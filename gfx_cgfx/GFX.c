@@ -24,7 +24,16 @@ S32 retval;
 
 	retval = FALSE;
 
-	CyberGfxBase = (PTR) OpenLibrary( "cybergraphics.library", 53 );
+	#ifdef _AOS4_
+	CyberGfxBase = (PTR) OpenLibrary("cybergraphics.library", 53);
+#else
+	CyberGfxBase = (PTR) OpenLibrary("cybergraphics.library", 41);
+#endif
+	if (!CyberGfxBase)
+	{
+		Log_PrintF(cfg, LOGTYPE_Error, "Could not open cybergraphics.library");
+		goto bailout;
+	}
 
 
 	#ifdef _AOS4_

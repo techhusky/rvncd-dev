@@ -7,6 +7,9 @@
 // --
 
 #include "rVNCd.h"
+#ifdef HAVE_AMISSL
+#include "RFB_TLS.h"
+#endif
 
 // --
 
@@ -35,7 +38,7 @@ S32 error;
 	#ifdef _AOS4_
 
 	cfg->NetRead_InputIOReq = AllocSysObjectTags( ASOT_IOREQUEST,
-		ASOIOR_ReplyPort, cfg->NetRead_InputMsgPort,
+		ASOIOR_ReplyPort, &cfg->NetRead_InputMsgPort.vmp_MsgPort,
 		ASOIOR_Size, sizeof( struct IOStdReq ),
 		TAG_END
 	);
@@ -79,8 +82,48 @@ bailout:
 
 // --
 
+static void ReleaseRemoteInput(struct Config *cfg)
+{
+	struct IOStdReq *request = cfg->NetRead_InputIOReq;
+	struct InputEvent event;
+	unsigned int i;
+	static const U16 buttons[] = {IECODE_LBUTTON, IECODE_MBUTTON, IECODE_RBUTTON};
+	if (!cfg->NetRead_InputBase || !request)
+		return;
+	memset(&event, 0, sizeof(event));
+	request->io_Command = IND_WRITEEVENT;
+	request->io_Data = &event;
+	request->io_Length = sizeof(event);
+	event.ie_Class = IECLASS_RAWKEY;
+	for (i = 0; i < sizeof(cfg->NetRead_RemoteKeys); ++i)
+	{
+		if (cfg->NetRead_RemoteKeys[i])
+		{
+			event.ie_Code = i | IECODE_UP_PREFIX;
+			request->io_Flags = 0;
+			DoIO((PTR)request);
+		}
+	}
+	event.ie_Class = IECLASS_RAWMOUSE;
+	for (i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i)
+	{
+		if (cfg->NetRead_OldMouseButtons & (1U << i))
+		{
+			event.ie_Code = buttons[i] | IECODE_UP_PREFIX;
+			request->io_Flags = 0;
+			DoIO((PTR)request);
+		}
+	}
+	memset(cfg->NetRead_RemoteKeys, 0, sizeof(cfg->NetRead_RemoteKeys));
+	memset(cfg->NetRead_KeyboardPrevCode, 0, sizeof(cfg->NetRead_KeyboardPrevCode));
+	memset(cfg->NetRead_KeyboardPrevQual, 0, sizeof(cfg->NetRead_KeyboardPrevQual));
+	cfg->NetRead_OldMouseButtons = 0;
+	cfg->NetRead_Qualifier = 0;
+}
+
 static void myClose_Input( struct Config *cfg )
 {
+	ReleaseRemoteInput(cfg);
 	#ifdef _AOS4_
 	if ( cfg->NetRead_IInput )
 	{
@@ -339,6 +382,11 @@ S32 err;
 //			timeout.tv_sec	= 1;
 //			timeout.tv_usec	= 0;
 
+		#ifdef HAVE_AMISSL
+		if ( cfg->cfg_TLS && RVNCTLSPending( cfg->cfg_TLS ))
+			stat = 1;
+		else
+		#endif
 //			stat = WaitSelect( 1, & readfd, NULL, NULL, & timeout, & signal );
 			stat = WaitSelect( 1, & readfd, NULL, NULL, NULL, & signal );
 
@@ -379,6 +427,7 @@ S32 err;
 						}
 
 						case VNCProtocol_37:
+						case VNCProtocol_38:
 						{
 							err = VNC_HandleCmds_37( cfg );
 							break;
@@ -496,6 +545,10 @@ static void myProcess_Free( struct Config *cfg )
 {
 	// --
 
+	#ifdef HAVE_AMISSL
+	RVNCTLSLeaveReader( cfg->cfg_TLS );
+	#endif
+
 	myClose_Socket( cfg );
 
 	myClose_Input( cfg );
@@ -542,7 +595,7 @@ S32 stat;
 		Delay( 2 );
 	}
 
-	Parent = sm->Parent;
+	Parent = NULL;
 	Config = sm->Config;
 
 	//--------
@@ -558,7 +611,7 @@ S32 stat;
 		Config->cfg_NetReadStatus = PROCESS_Running;
 
 		// Set signal after Status
-		Signal( Parent, SIGBREAKF_CTRL_E );
+		Process_ReplyStart( sm, TRUE );
 
 		// --
 
@@ -568,11 +621,7 @@ S32 stat;
 
 		// --
 
-		Config->cfg_NetReadStatus = PROCESS_Stopping;
-
-		Parent = Config->NetRead_Exit;
-
-		Config->NetRead_Task = NULL;
+		Parent = Process_BeginCleanup( & Config->cfg_NetReadStatus, & Config->NetRead_Task, & Config->NetRead_Exit );
 	}
 
 	myProcess_Free( Config );
@@ -581,7 +630,11 @@ S32 stat;
 
 	//--------
 
-	if ( Parent )
+	if ( ! stat )
+	{
+		Process_ReplyStart( sm, FALSE );
+	}
+	else if ( Parent )
 	{
 		Forbid();
 		Signal( Parent, SIGBREAKF_CTRL_F );
@@ -595,8 +648,7 @@ S32 myStart_Net_Read( struct Config *cfg )
 struct StartMessage msg;
 struct Process *process;
 S32 error;
-U32 mask;
-U32 wait;
+S32 signal;
 
 	error = TRUE;
 
@@ -615,7 +667,13 @@ U32 wait;
 
 	if ( cfg->cfg_NetReadStatus == PROCESS_Stopped )
 	{
+		signal = AllocSignal( -1 );
+		if ( signal < 0 )
+		{
+			return( TRUE );
+		}
 		msg.Parent = FindTask( NULL );
+		msg.Signal = 1UL << signal;
 		msg.Config = cfg;
 
 		#ifdef _AOS4_
@@ -646,28 +704,12 @@ U32 wait;
 			process->pr_Task.tc_UserData = & msg;
 			#endif
 
-			wait = SIGBREAKF_CTRL_E | SIGBREAKF_CTRL_F ;
-
-			while( TRUE )
-			{
-				mask = Wait( wait );
-
-				// CTRL+E is meaning every thing is okey
-				if ( mask & SIGBREAKF_CTRL_E )
-				{
-					break;
-				}
-
-				// CTRL+F is means failure
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-			}
+			Wait( msg.Signal );
+			error = ! msg.Started;
 		}
+		FreeSignal( signal );
 	}
-
-	if ( cfg->cfg_NetReadStatus == PROCESS_Running )
+	else if ( cfg->cfg_NetReadStatus == PROCESS_Running )
 	{
 		error = FALSE;
 	}
@@ -679,66 +721,7 @@ U32 wait;
 
 void myStop_Net_Read( struct Config *cfg )
 {
-U32 mask;
-S32 cnt;
-
-	if ( DoVerbose > 2 )
-	{
-		SHELLBUF_PRINTF( "myStop_Net_Read\n" );
-	}
-
-	// 0 = off, 1 = starting, 2 = running, 3 = shutting down
-	if ( cfg->cfg_NetReadStatus != PROCESS_Stopped )
-	{
-		while(( cfg->cfg_NetReadStatus == PROCESS_Starting ) 
-		||	  ( cfg->cfg_NetReadStatus == PROCESS_Stopping ))
-		{
-			Delay( 2 );
-		}
-
-		if ( cfg->cfg_NetReadStatus == PROCESS_Running )
-		{
-			cfg->NetRead_Exit = FindTask( NULL );
-
-			if ( DoVerbose > 2 )
-			{
-				SHELLBUF_PRINTF( "NetRead: Sending CTRL+D+E\n" );
-			}
-
-			// Clear CTRL+F
-			SetSignal( 0L, SIGBREAKF_CTRL_F );
-
-			// Send Break Signal(s)
-			Signal( cfg->NetRead_Task, NET_EXIT_SIGNAL );
-
-			cnt = 0;
-
-			while( TRUE )
-			{
-				mask = CheckSignal( SIGBREAKF_CTRL_F );
-
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-				else
-				{
-					Delay( 5 );
-
-					if ( ! ( ++cnt % 50 ))
-					{
-						Signal( cfg->NetRead_Task, NET_EXIT_SIGNAL );
-						SHELLBUF_PRINTF1( "myStop_Net_Read still waiting : %" PRId32 "\n", cnt );
-					}
-				}
-			}
-
-			if ( cnt >= 50 )
-			{
-				SHELLBUF_PRINTF( "\n" );
-			}
-		}
-	}
+	Process_Stop( & cfg->cfg_NetReadStatus, & cfg->NetRead_Task, & cfg->NetRead_Exit, NULL, "NetRead" );
 }
 
 // --

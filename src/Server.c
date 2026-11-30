@@ -292,6 +292,12 @@ S32 s;
 		cfg->Server_ListenSocket = -1;
 	}
 
+	if ( cfg->Server_ClientSocket != -1 )
+	{
+		CloseSocket( cfg->Server_ClientSocket );
+		cfg->Server_ClientSocket = -1;
+	}
+
 	#ifdef _AOS4_
 	if ( cfg->Server_ISocket )
 	{
@@ -317,16 +323,19 @@ STR my_inet_ntop( struct Config *cfg, S32 af, PTR src, STR dst, socklen_t size )
 	struct Library *SocketBase = cfg->Server_SocketBase;
 	#endif
 
-	if ( af == AF_INET )
+	if ( af == AF_INET && size )
 	{
 		struct in_addr *addr = (struct in_addr *) src;
 		STR res = Inet_NtoA( addr->s_addr );
 
-		if ( res ) 
+		if ( res )
 		{
-			strncpy( dst, res, size );
-			dst[size - 1] = '\0';
-			return dst;
+			size_t length = strlen( res ) + 1;
+			if ( length <= size )
+			{
+				memcpy( dst, res, length );
+				return dst;
+			}
 		}
 	}
 
@@ -475,13 +484,30 @@ S32 ts;
 	cfg->GfxRead_Screen_TileSize = ts;
 
 	if (( ! cfg->cfg_Active_Settings.Protocol33 )
-	&&	( ! cfg->cfg_Active_Settings.Protocol37 ))
+	&&	( ! cfg->cfg_Active_Settings.Protocol37 )
+	&&	( ! cfg->cfg_Active_Settings.Protocol38 ))
 	{
 		Log_PrintF( cfg, LOGTYPE_Error, "No VNC Protocols have been enabled" );
 		goto bailout;
 	}
 
-	// --
+	if (Config_TLSRequired(&cfg->cfg_Active_Settings))
+	{
+#ifndef HAVE_AMISSL
+		Log_PrintF(cfg, LOGTYPE_Error, "RequireTLS needs a build with TLS=1");
+		goto bailout;
+#else
+		char cert[MAX_FEATURE_PATH + 1];
+		char key[MAX_FEATURE_PATH + 1];
+		Config_FeaturePath("RVNCD_TLS_CERT", cfg->cfg_Active_Settings.TLSCert, cert);
+		Config_FeaturePath("RVNCD_TLS_KEY", cfg->cfg_Active_Settings.TLSKey, key);
+		if (!cfg->cfg_Active_Settings.Protocol38 || !cert[0] || !key[0])
+		{
+			Log_PrintF(cfg, LOGTYPE_Error, "TLS requires RFB 3.8, a PEM certificate chain, and a PEM private key");
+			goto bailout;
+		}
+#endif
+	}
 
 	if ( myOpen_Net( cfg ))
 	{
@@ -603,7 +629,7 @@ S32 stat;
 		Delay( 2 );
 	}
 
-	Parent = sm->Parent;
+	Parent = NULL;
 	Config = sm->Config;
 
 	//--------
@@ -628,7 +654,7 @@ S32 stat;
 		Signal( Program_Task, Program_SigMask );
 
 		// Set signal after Status
-		Signal( Parent, SIGBREAKF_CTRL_E );
+		Process_ReplyStart( sm, TRUE );
 
 		// --
 
@@ -653,20 +679,15 @@ S32 stat;
 		// --
 
 		// 0 = off, 1 = starting, 2 = running, 3 = shutting down
-		Config->cfg_ServerStatus = PROCESS_Stopping;
+		Parent = Process_BeginCleanup( & Config->cfg_ServerStatus, & Config->Server_Task, & Config->Server_Exit );
 
 		// Refresh GUI
 		Program_SigFlags |= PRGFLAG_Refresh_Status;
 		Signal( Program_Task, Program_SigMask );
-
-		// --
-
-		Parent = Config->Server_Exit;
-
-		Config->Server_Task = NULL;
 	}
 
 	myProcess_Free( Config );
+	Config->cfg_ServerStatus = PROCESS_Stopped;
 
 	// Refresh GUI
 	Program_SigFlags |= PRGFLAG_Refresh_Status;
@@ -674,7 +695,11 @@ S32 stat;
 
 	//--------
 
-	if ( Parent )
+	if ( ! stat )
+	{
+		Process_ReplyStart( sm, FALSE );
+	}
+	else if ( Parent )
 	{
 		Forbid();
 		Signal( Parent, SIGBREAKF_CTRL_F );
@@ -688,8 +713,7 @@ S32 myStart_Server( struct Config *cfg )
 struct StartMessage msg;
 struct Process *process;
 S32 error;
-U32 mask;
-U32 wait;
+S32 signal;
 
 	error = TRUE;
 
@@ -708,7 +732,13 @@ U32 wait;
 
 	if ( cfg->cfg_ServerStatus == PROCESS_Stopped )
 	{
+		signal = AllocSignal( -1 );
+		if ( signal < 0 )
+		{
+			return( TRUE );
+		}
 		msg.Parent = FindTask( NULL );
+		msg.Signal = 1UL << signal;
 		msg.Config = cfg;
 
 		#ifdef _AOS4_
@@ -739,28 +769,12 @@ U32 wait;
 			process->pr_Task.tc_UserData = & msg;
 			#endif
 
-			wait = SIGBREAKF_CTRL_E | SIGBREAKF_CTRL_F ;
-
-			while( TRUE )
-			{
-				mask = Wait( wait );
-
-				// CTRL+E is meaning every thing is okey
-				if ( mask & SIGBREAKF_CTRL_E )
-				{
-					break;
-				}
-
-				// CTRL+F is means failure
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-			}
+			Wait( msg.Signal );
+			error = ! msg.Started;
 		}
+		FreeSignal( signal );
 	}
-
-	if ( cfg->cfg_ServerStatus == PROCESS_Running )
+	else if ( cfg->cfg_ServerStatus == PROCESS_Running )
 	{
 		error = FALSE;
 	}
@@ -772,65 +786,81 @@ U32 wait;
 
 void myStop_Server( struct Config *cfg )
 {
-U32 mask;
+	Process_Stop( & cfg->cfg_ServerStatus, & cfg->Server_Task, & cfg->Server_Exit, & cfg->cfg_ServerShutdown, "Server" );
+}
+
+// --
+
+void Process_ReplyStart( struct StartMessage *msg, S32 started )
+{
+	msg->Started = started;
+	Signal( msg->Parent, msg->Signal );
+}
+
+struct Task *Process_BeginCleanup( U8 *status, struct Task **task, struct Task **exitTask )
+{
+struct Task *waiter;
+
+	Forbid();
+	*status = PROCESS_Stopping;
+	waiter = *exitTask;
+	*task = NULL;
+	Permit();
+
+	return( waiter );
+}
+
+// --
+
+void Process_Stop( U8 *status, struct Task **task, struct Task **exitTask, U8 *shutdown, const char *name )
+{
 S32 cnt;
+
+	Forbid();
+	while(( *status == PROCESS_Starting )
+	||	  ( *status == PROCESS_Stopping ))
+	{
+		Permit();
+		Delay( 2 );
+		Forbid();
+	}
+
+	if ( *status != PROCESS_Running )
+	{
+		Permit();
+		return;
+	}
+
+	SetSignal( 0L, SIGBREAKF_CTRL_F );
+	*exitTask = FindTask( NULL );
+	if ( shutdown )
+	{
+		*shutdown = TRUE;
+	}
+	Signal( *task, NET_EXIT_SIGNAL );
+	Permit();
 
 	if ( DoVerbose > 2 )
 	{
-		SHELLBUF_PRINTF( "myStop_Server\n" );
+		SHELLBUF_PRINTF1( "%s: Sent CTRL+D+E\n", name );
 	}
 
-	// 0 = off, 1 = starting, 2 = running, 3 = shutting down
-	if ( cfg->cfg_ServerStatus != PROCESS_Stopped )
+	cnt = 0;
+
+	while( ! CheckSignal( SIGBREAKF_CTRL_F ))
 	{
-		while(( cfg->cfg_ServerStatus == PROCESS_Starting ) 
-		||	  ( cfg->cfg_ServerStatus == PROCESS_Stopping ))
+		Delay( 5 );
+
+		if ( ! ( ++cnt % 50 ))
 		{
-			Delay( 2 );
-		}
-
-		if ( cfg->cfg_ServerStatus == PROCESS_Running )
-		{
-			cfg->Server_Exit = FindTask( NULL );
-			cfg->cfg_ServerShutdown = TRUE;
-
-			if ( DoVerbose > 2 )
+			Forbid();
+			if ( *task )
 			{
-				SHELLBUF_PRINTF( "Server: Sending CTRL+D+E\n" );
+				Signal( *task, NET_EXIT_SIGNAL );
 			}
+			Permit();
 
-			// Clear CTRL+F
-			SetSignal( 0L, SIGBREAKF_CTRL_F );
-
-			// Send Break Signal(s)
-			Signal( cfg->Server_Task, NET_EXIT_SIGNAL );
-
-			cnt = 0;
-
-			while( TRUE )
-			{
-				mask = CheckSignal( SIGBREAKF_CTRL_F );
-
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-				else
-				{
-					Delay( 5 );
-
-					if ( ! ( ++cnt % 50 ))
-					{
-						Signal( cfg->Server_Task, NET_EXIT_SIGNAL );
-						SHELLBUF_PRINTF1( "myStop_Server still waiting : %d\n", cnt );
-					}
-				}
-			}
-
-			if ( cnt >= 50 )
-			{
-				SHELLBUF_PRINTF( "\n" );
-			}
+			SHELLBUF_PRINTF2( "%s: Still waiting to stop (%" PRId32 ")\n", name, cnt );
 		}
 	}
 }

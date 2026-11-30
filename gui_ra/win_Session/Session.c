@@ -47,6 +47,14 @@ va_list ap;
 
 
 
+#define TILE_STAT_FIELD(id, label) \
+	LAYOUT_AddChild, GUIObjects[id] = NewObject( ButtonClass, NULL, \
+		GA_ReadOnly, TRUE, BUTTON_BevelStyle, BVS_THIN, End, \
+	CHILD_Label, NewObject( LabelClass, NULL, LABEL_Text, label, End
+
+#define TILE_ENCODING_FIELD(encoding) \
+	TILE_STAT_FIELD(GID_Session_Encoding + (encoding), Session_TileNames[encoding])
+
 Object *Session_Page_User( struct Config *cfg UNUSED )
 {
 Object *o;
@@ -186,59 +194,28 @@ Object *o;
 				LAYOUT_BevelStyle,					BVS_GROUP,
 				LAYOUT_Label,						"Tile Info",
 
-				LAYOUT_AddChild,					NewObject( LayoutClass, NULL,
-					LAYOUT_Orientation,				LAYOUT_ORIENT_VERT,
-					LAYOUT_AddChild,				GUIObjects[ GID_Session_Tiles ] = NewObject( ButtonClass, NULL,
-						GA_ReadOnly,				TRUE,
-						BUTTON_BevelStyle,			BVS_THIN,
-					End,
-					CHILD_Label,					NewObject( LabelClass, NULL,
-						LABEL_Text,					"Total",
-					End,
-
-					LAYOUT_AddChild,				GUIObjects[ GID_Session_Rich ] = NewObject( ButtonClass, NULL,
-						GA_ReadOnly,				TRUE,
-						BUTTON_BevelStyle,			BVS_THIN,
-					End,
-					CHILD_Label,					NewObject( LabelClass, NULL,
-						LABEL_Text,					"Rich",
-					End,
-
-					LAYOUT_AddChild,				GUIObjects[ GID_Session_Raw ] = NewObject( ButtonClass, NULL,
-						GA_ReadOnly,				TRUE,
-						BUTTON_BevelStyle,			BVS_THIN,
-					End,
-					CHILD_Label,					NewObject( LabelClass, NULL,
-						LABEL_Text,					"Raw",
-					End,
-//					LAYOUT_AddChild,				NewObject( LayoutClass, NULL,
-//					End,
-//					CHILD_WeightedHeight,			0,
+				LAYOUT_AddChild, NewObject( LayoutClass, NULL,
+					LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+					TILE_STAT_FIELD(GID_Session_Tiles, "Total"),
+					TILE_ENCODING_FIELD(ENCODE_Raw),
+					TILE_ENCODING_FIELD(ENCODE_RRE),
+					TILE_ENCODING_FIELD(ENCODE_CoRRE),
+					TILE_ENCODING_FIELD(ENCODE_ZLib),
+					TILE_ENCODING_FIELD(ENCODE_Hextile),
+					TILE_ENCODING_FIELD(ENCODE_TRLE),
 				End,
-				CHILD_WeightedWidth,				500,
+				CHILD_WeightedWidth, 50,
 
-				LAYOUT_AddChild,					NewObject( LayoutClass, NULL,
-					LAYOUT_Orientation,				LAYOUT_ORIENT_VERT,
-					LAYOUT_AddChild,				GUIObjects[ GID_Session_RRE ] = NewObject( ButtonClass, NULL,
-						GA_ReadOnly,				TRUE,
-						BUTTON_BevelStyle,			BVS_THIN,
-					End,
-					CHILD_Label,					NewObject( LabelClass, NULL,
-						LABEL_Text,					"RRE",
-					End,
-
-					LAYOUT_AddChild,				GUIObjects[ GID_Session_ZLib ] = NewObject( ButtonClass, NULL,
-						GA_ReadOnly,				TRUE,
-						BUTTON_BevelStyle,			BVS_THIN,
-					End,
-					CHILD_Label,					NewObject( LabelClass, NULL,
-						LABEL_Text,					"ZLib",
-					End,
-					LAYOUT_AddChild,				NewObject( LayoutClass, NULL,
-					End,
-//					CHILD_WeightedHeight,			0,
+				LAYOUT_AddChild, NewObject( LayoutClass, NULL,
+					LAYOUT_Orientation, LAYOUT_ORIENT_VERT,
+					TILE_ENCODING_FIELD(ENCODE_ZRLE),
+					TILE_ENCODING_FIELD(ENCODE_Tight),
+					TILE_ENCODING_FIELD(ENCODE_TightPNG),
+					TILE_ENCODING_FIELD(SESSION_TILE_TIGHT_JPEG),
+					TILE_ENCODING_FIELD(ENCODE_CopyRect),
+					TILE_ENCODING_FIELD(ENCODE_RichCursor),
 				End,
-				CHILD_WeightedWidth,				500,
+				CHILD_WeightedWidth, 50,
 			End,
 //			CHILD_WeightedWidth,						0,
 			CHILD_WeightedHeight,						0,
@@ -335,7 +312,7 @@ S32 error;
 		WA_DepthGadget,								TRUE,
 		WA_DragBar,									TRUE,
 		WA_SizeGadget,								TRUE,
-		WA_Title,									"rVNCd - Session Infomation",
+		WA_Title,									"rVNCd - Session Information",
 		WA_BusyPointer,								cfg->cfg_WinData[WIN_Session].Busy > 0,
 
 		( cfg->cfg_WinData[WIN_Session].Width == 0 ) ?
@@ -536,10 +513,6 @@ void myGUI_SessionRefresh( struct Config *cfg )
 	if ( cfg->cfg_SessionUsed )
 	{
 		static char Buf_Tiles_Total[32];
-		static char Buf_Tiles_Rich[32];
-		static char Buf_Tiles_ZLib[32];
-		static char Buf_Tiles_RRE[32];
-		static char Buf_Tiles_Raw[32];
 		static char Buf_Duration[64];
 		static char Buf_Connect[64];
 		static char Buf_Pxl_Min[64];
@@ -651,10 +624,6 @@ void myGUI_SessionRefresh( struct Config *cfg )
 		LogTime_GetConnectTime(  & cfg->SessionStatus.si_LogTime, Buf_Connect,  sizeof( Buf_Connect  ));
 		LogTime_GetDurationTime( & cfg->SessionStatus.si_LogTime, Buf_Duration, sizeof( Buf_Duration ));
 		Session_GetProcent(	Buf_Tiles_Total,	sizeof( Buf_Tiles_Total ),	cfg->SessionStatus.si_Tiles_Total, cfg->SessionStatus.si_Tiles_Total );
-		Session_GetProcent(	Buf_Tiles_Rich,		sizeof( Buf_Tiles_Rich ),	cfg->SessionStatus.si_Tiles_Total, cfg->SessionStatus.si_Tiles_Rich );
-		Session_GetProcent(	Buf_Tiles_ZLib,		sizeof( Buf_Tiles_ZLib ),	cfg->SessionStatus.si_Tiles_Total, cfg->SessionStatus.si_Tiles_ZLib );
-		Session_GetProcent(	Buf_Tiles_RRE,		sizeof( Buf_Tiles_RRE ),	cfg->SessionStatus.si_Tiles_Total, cfg->SessionStatus.si_Tiles_RRE );
-		Session_GetProcent(	Buf_Tiles_Raw,		sizeof( Buf_Tiles_Raw ),	cfg->SessionStatus.si_Tiles_Total, cfg->SessionStatus.si_Tiles_Raw );
 		Session_GetBytes(	Buf_Read,			sizeof( Buf_Read ),			cfg->SessionStatus.si_Read_Bytes );
 		Session_GetBytes(	Buf_Send,			sizeof( Buf_Send ),			cfg->SessionStatus.si_Send_Bytes );
 		Session_GetBytes(	Buf_Pixels,			sizeof( Buf_Pixels ),		cfg->SessionStatus.si_Pixels_Send );
@@ -717,26 +686,6 @@ void myGUI_SessionRefresh( struct Config *cfg )
 			TAG_END
 		);
 
-		mySetTags( cfg, GUIObjects[ GID_Session_Rich ],
-			GA_Text, Buf_Tiles_Rich,
-			TAG_END
-		);
-
-		mySetTags( cfg, GUIObjects[ GID_Session_Raw ],
-			GA_Text, Buf_Tiles_Raw,
-			TAG_END
-		);
-
-		mySetTags( cfg, GUIObjects[ GID_Session_RRE ],
-			GA_Text, Buf_Tiles_RRE,
-			TAG_END
-		);
-
-		mySetTags( cfg, GUIObjects[ GID_Session_ZLib ],
-			GA_Text, Buf_Tiles_ZLib,
-			TAG_END
-		);
-
 		mySetTags( cfg, GUIObjects[ GID_Session_Connect ],
 			GA_Text, Buf_Connect,
 			TAG_END
@@ -794,26 +743,6 @@ void myGUI_SessionRefresh( struct Config *cfg )
 			TAG_END
 		);
 
-		mySetTags( cfg, GUIObjects[ GID_Session_Rich ],
-			GA_Text, "--",
-			TAG_END
-		);
-
-		mySetTags( cfg, GUIObjects[ GID_Session_Raw ],
-			GA_Text, "--",
-			TAG_END
-		);
-
-		mySetTags( cfg, GUIObjects[ GID_Session_RRE ],
-			GA_Text, "--",
-			TAG_END
-		);
-
-		mySetTags( cfg, GUIObjects[ GID_Session_ZLib ],
-			GA_Text, "--",
-			TAG_END
-		);
-
 		mySetTags( cfg, GUIObjects[ GID_Session_Connect ],
 			GA_Text, "--",
 			TAG_END
@@ -823,6 +752,19 @@ void myGUI_SessionRefresh( struct Config *cfg )
 			GA_Text, "--",
 			TAG_END
 		);
+	}
+
+	static char tileCounts[SESSION_TILE_COUNT][32];
+	for ( U32 i = 0 ; i < SESSION_TILE_COUNT ; i++ )
+	{
+		const char *text = "--";
+		if ( cfg->cfg_SessionUsed )
+		{
+			Session_GetProcent( tileCounts[i], sizeof( tileCounts[i] ),
+				cfg->SessionStatus.si_Tiles_Total, cfg->SessionStatus.si_Tiles[i] );
+			text = tileCounts[i];
+		}
+		mySetTags( cfg, GUIObjects[ GID_Session_Encoding + i ], GA_Text, text, TAG_END );
 	}
 }
 

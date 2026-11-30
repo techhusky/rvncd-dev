@@ -28,18 +28,39 @@
 #
 
 VERSION		:= 1
-REVISION	:= 45
+REVISION	:= 46
 TARGET		:= rVNCd
 
 # Default
 SYS			?= AOS4
+ifeq ($(SYS),AOS3)
+GFX			?= P96
+GUI			?= MUI
+ifneq ($(filter $(GFX),P96 CGFX),$(GFX))
+  $(error AmigaOS 3 requires GFX=P96 or GFX=CGFX)
+endif
+ifeq ($(GUI),RA)
+  $(error ReAction requires AmigaOS 4)
+endif
+else
 GFX			?= GFX54
 GUI			?= RA
+endif
 
 # Options
 AREXX		?= 0
-CX			?= 1
-ZLIB		?= 0
+CX			?= $(if $(filter NONE,$(GUI)),0,1)
+ZLIB		?= $(if $(filter AOS4,$(SYS)),1,0)
+TLS			?= 0
+
+ifeq ($(SYS),AOS3)
+  ifneq ($(filter 1,$(AREXX) $(ZLIB)),)
+    $(error AREXX=1 and ZLIB=1 require AmigaOS 4)
+  endif
+endif
+ifeq ($(GUI):$(CX),NONE:1)
+  $(error GUI=NONE requires CX=0)
+endif
 
 # Object Dir
 OBJDIR		:= obj
@@ -119,6 +140,8 @@ ifeq ($(SYS),AOS3)
   CC		:= vc -quiet
   LD		:= vlink
   AS		:= vasmm68k_mot
+
+  override LDFLAGS += -s
 
 ###########################################################################
 # Set Target System
@@ -354,12 +377,22 @@ endif
 endif
 
 ifeq ($(ZLIB),1)
-  $(info Enabling ZLib Support)
-  CFLAGS += -DHAVE_ZLIB
+  $(info Enabling ZLib and optional jpeg.library support)
+  CFLAGS += -DHAVE_ZLIB -DHAVE_JPEG
+  SRCS += src/NewBuffer_JPEG.c
 endif
 
 ###########################################################################
 # - rVNCd -
+
+ifeq ($(TLS),1)
+  ifneq ($(SYS),AOS4)
+    $(error TLS requires SYS=AOS4)
+  endif
+  TARGET	:= $(TARGET)_tls
+  OBJDIR	:= $(OBJDIR)_tls
+  CFLAGS	+= -DHAVE_AMISSL $(AMISSL_CFLAGS)
+endif
 
 SRCS		+= src/rVNCd.c
 SRCS		+= src/rVNCd_Action.c
@@ -388,6 +421,7 @@ SRCS		+= src/NewBuffer_Update.c
 SRCS		+= src/NewBuffer_Update_Tile_Count.c
 SRCS		+= src/NewBuffer_Update_Tile_Check.c
 SRCS		+= src/NewBuffer_Update_Tile_Fill.c
+SRCS		+= src/NewBuffer_Tiled.c
 SRCS		+= src/NewBuffer_Cursor_Update.c
 SRCS		+= src/NewBuffer_Cursor_Rich.c
 SRCS		+= src/NewBuffer_Cursor_Soft.c
@@ -446,6 +480,9 @@ SRCS		+= src/_VNC_F_Clipboard.c
 ###########################################################################
 
 SRCS		+= $(wildcard $(addsuffix /*.c, $(SRCDIRS)))
+ifneq ($(TLS),1)
+  SRCS := $(filter-out sys_aos4/RFB_TLS.c,$(SRCS))
+endif
 SRCS		:= $(sort $(SRCS))
 
 OBJS		:= $(SRCS:%.c=$(OBJDIR)/%.o)
@@ -454,14 +491,27 @@ DEPS		:= $(SRCS:%.c=$(OBJDIR)/%.d)
 TARGET		:= $(BINDIR)/$(TARGET).exe
 all:		makedirs $(TARGET)
 
+.DELETE_ON_ERROR:
+
 -include $(DEPS)
 
 makedirs:
 	@$(MKDIR) $(OBJDIR) $(OBJDIR)/$(OSDIR) $(OBJDIR)/$(GUIDIR) $(OBJDIR)/src $(BINDIR)
 
-$(TARGET): $(OBJS)
+BUILD_OPTIONS := $(OBJDIR)/.build-options
+
+.PHONY: check_build_options
+$(BUILD_OPTIONS): check_build_options
+	@$(MKDIR) "$(OBJDIR)"
+	@printf '%s\n' "$(SYS) $(GFX) $(GUI) $(AREXX) $(CX) $(ZLIB) $(TLS) $(CC) $(CFLAGS) $(LDFLAGS) $(LIBS)" > "$@.tmp"
+	@if cmp -s "$@.tmp" "$@"; then rm -f "$@.tmp"; else mv -f "$@.tmp" "$@"; fi
+
+$(TARGET): $(OBJS) $(BUILD_OPTIONS) | makedirs
 	@echo "Linking '$@'"
 	@$(CC) $(LDFLAGS) -o $(TARGET) $(OBJS) $(LIBS)
+ifeq ($(SYS),AOS4)
+	@$(STRIP) $(TARGET)
+endif
 
 clean:
 	$(RMDIR) $(OBJDIR) $(TARGET)
@@ -469,12 +519,14 @@ clean:
 revision:
 	bumprev -v $(VERSION) -r $(REVISION) -n rVNCd -b rVNCd
 
-strip:
+strip: $(TARGET)
+ifeq ($(SYS),AOS4)
 	@$(LS) $(TARGET)
 	@$(STRIP) $(TARGET)
 	@$(LS) $(TARGET)
+endif
 
-$(OBJDIR)/%.o: %.c
+$(OBJDIR)/%.o: %.c makefile $(BUILD_OPTIONS)
 	@echo "Compiling '$@'"
 	@$(MKDIR) $(dir $@)
 	@$(CC) $(CFLAGS) -c $< -o $@

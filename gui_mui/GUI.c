@@ -55,6 +55,7 @@ enum
 	MENU_FILE=1,
 	MENU_OPEN,
 	MENU_EXIT,
+	MENU_SESSION,
 };
 
 static struct NewMenu MenuStr[]=
@@ -68,16 +69,8 @@ static struct NewMenu MenuStr[]=
 	{ NM_ITEM,	"Encodings",		 0 , 0, 0,  (PTR) MENU_FILE   },
 	{ NM_ITEM,	"Key Logger",		 0 , 0, 0,  (PTR) MENU_FILE   },
 	{ NM_ITEM,	"Pixel Format",		 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"Session Info",		 0 , 0, 0,  (PTR) MENU_FILE   },
+	{ NM_ITEM,	"Session Info",		 0 , 0, 0,  (PTR) MENU_SESSION },
 
-	{ NM_TITLE,	"Settings",			 0 , 0, 0,  (PTR) MENU_FILE   },
-	{ NM_ITEM,	"Load Setting",		 0 , 0, 0,  (PTR) MENU_OPEN   },
-	{ NM_ITEM,	NM_BARLABEL,		 0 , 0, 0,  (PTR) 0           },
-	{ NM_ITEM,	"Save Setting",		 0 , 0, 0,  (PTR) MENU_OPEN   },
-	{ NM_ITEM,	"Save Setting as",	 0 , 0, 0,  (PTR) MENU_OPEN   },
-	{ NM_ITEM,	"Save Default",		 0 , 0, 0,  (PTR) MENU_OPEN   },
-	{ NM_ITEM,	NM_BARLABEL,		 0 , 0, 0,  (PTR) 0           },
-	{ NM_ITEM,	"Reset",			 0 , 0, 0,  (PTR) MENU_EXIT   },
 	{ NM_END,	NULL,				 0 , 0, 0,  (PTR) 0           },
 };
 
@@ -86,6 +79,9 @@ static struct NewMenu MenuStr[]=
 S32 GUIFunc_Init( struct Config *cfg UNUSED )
 {
 S32 retval;
+Object *menu;
+Object *quitItem;
+Object *sessionItem;
 
 	retval = FALSE;
 
@@ -132,6 +128,7 @@ S32 retval;
 
 	// --
 
+	menu = MUI_MakeObject( MUIO_MenustripNM, MenuStr, 0 );
 	App = NewObject( AppClass->mcc_Class, NULL,
 		MUIA_Application_Author,		"Rene W. Olsen",
 		MUIA_Application_Base,			"rVNCd",
@@ -139,7 +136,7 @@ S32 retval;
 		MUIA_Application_Description,	"Amiga VNC Server",
 		MUIA_Application_Title,			"rVNCd",
 		MUIA_Application_Version,		& VERSTAG[1],
-		MUIA_Application_Menustrip,		MUI_MakeObject( MUIO_MenustripNM, MenuStr, 0 ),
+		MUIA_Application_Menustrip,		menu,
 		TAG_END
 	);
 
@@ -148,6 +145,19 @@ S32 retval;
 		goto bailout;
 	}
 
+	quitItem = menu ? (PTR) DoMethod( menu, MUIM_FindUData, MENU_EXIT ) : NULL;
+	if ( quitItem )
+	{
+		DoMethod( quitItem, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
+			App, 2, MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit );
+	}
+
+	sessionItem = menu ? (PTR) DoMethod( menu, MUIM_FindUData, MENU_SESSION ) : NULL;
+	if ( sessionItem )
+	{
+		DoMethod( sessionItem, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
+			App, 2, MUIM_Application_ReturnID, GID_OpenSession );
+	}
 	DoMethod( App, MUIM_Application_NewInput, & ActiveGUI.gui_SignalBits );
 
 	// --
@@ -176,6 +186,7 @@ void GUIFunc_Free( struct Config *cfg UNUSED )
 
 	if ( App )
 	{
+		MUIGUI_CloseSessionWindow( cfg );
 		MUI_DisposeObject( App );
 		App = NULL;
 	}
@@ -217,7 +228,7 @@ U32 id;
 		{
 			case MUIV_Application_ReturnID_Quit:
 			{
-				Program_Running = FALSE;
+				Func_Quit( cfg );
 				break;
 			}
 
@@ -234,6 +245,14 @@ U32 id;
 				myStop_Server( cfg );
 				break;
 			}
+
+			case GID_OpenSession:
+				MUIGUI_OpenSessionWindow( cfg );
+				break;
+
+			case GID_CloseSession:
+				MUIGUI_CloseSessionWindow( cfg );
+				break;
 
 			default:
 			{
@@ -337,6 +356,7 @@ void GUIFunc_Default_Config( struct Config *cfg )
 //	cfg->cfg_WinData[WIN_Session].BusyWin = MUIGUI_BusySessionWindow;
 	cfg->cfg_WinData[WIN_Session].OpenWin = MUIGUI_OpenSessionWindow;
 	cfg->cfg_WinData[WIN_Session].CloseWin = MUIGUI_CloseSessionWindow;
+	cfg->cfg_WinData[WIN_Session].TimerTick = MUIGUI_RefreshSessionWindow;
 //	cfg->cfg_WinData[WIN_Session].HandleWin = MUIGUI_HandleSessionWindow;
 
 	cfg->cfg_WinData[WIN_PixelFormat].Status = WINSTAT_Close;

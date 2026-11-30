@@ -21,6 +21,14 @@ struct PxlInfo
 
 #define PIXEL_Entries	16
 
+enum
+{
+	SESSION_TILE_TIGHT_JPEG = ENCODE_LAST,
+	SESSION_TILE_COUNT
+};
+
+extern const char *const Session_TileNames[SESSION_TILE_COUNT];
+
 struct SessionInfo
 {
 	// -- Pixel
@@ -42,11 +50,8 @@ struct SessionInfo
 	U64					si_Read_Bytes;
 	U64					si_Send_Bytes;
 
-	// -- Tiles Send
-	U64					si_Tiles_Raw;
-	U64					si_Tiles_RRE;
-	U64					si_Tiles_ZLib;
-	U64					si_Tiles_Rich;
+	// Tile counts indexed by VNCEncoding, with a separate slot for Tight JPEG.
+	U64					si_Tiles[SESSION_TILE_COUNT];
 	U64					si_Tiles_Total;
 	U64					si_Tiles_Last;		// total Frames
 

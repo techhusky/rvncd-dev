@@ -664,3 +664,39 @@ rVNCd v1.45 ( 08-Feb-2026 )  ## Beta version
 - Changed: Small redesign of menus layout.
 
 - Improved the makefile for better control of build target.
+
+
+rVNCd v1.46 ( 29-Nov-2026 )  ## Beta version
+
+- Added RFB 3.8 support alongside RFB 3.3 and 3.7. The AmigaOS 4
+  archive now includes VeNCrypt TLS with X509Vnc and X509None.
+  Install AmiSSL v6, then enable Require VeNCrypt TLS in Access and
+  select the PEM certificate chain and private key. A VNC password
+  selects X509Vnc.
+
+- AmigaOS 4 registers rVNCd with the Application Library. The
+  ReAction interface handles Hide, Unhide, and Bring to Front,
+  and reports its iconified state. Quit and Force Quit are supported.
+
+- Added CopyRect, Hextile, TRLE, ZRLE, Tight, and DesktopSize. Tight JPEG
+  loads the optional AmigaOS 4 jpeg.library at runtime. Tight uses
+  lossless encoding when jpeg.library is unavailable.
+
+- Added RFB 3.8 file sharing and two-way audio with rVNCc on AmigaOS 4.
+- Added UltraVNC file transfer on AmigaOS 4 using the existing ShareDir setting.
+  Audio tries usb2audio.device first and falls back to AHI.
+
+- Added Access, Media, and Framebuffer settings to the ReAction GUI.
+  RFB 3.3, 3.7, and 3.8 can be enabled from the Server page.
+  Session Info and the verbose session report show counts by encoding,
+  including Tight JPEG. Classic MUI now has a Session Info window.
+
+- Fixed missed pixel changes in the tile comparison and preserved
+  pending changes outside a viewer's clipped update rectangle.
+  Clipboard transfers now use a 16 MiB limit.
+
+- Fixed Quit replaying old output from the shell buffer and added a
+  documented shutdown command for Classic headless builds.
+
+- Added separate AmigaOS 4 and AmigaOS 3 archives. Both include rVNCd,
+  its Workbench icon, the ARexx example, and the documentation.

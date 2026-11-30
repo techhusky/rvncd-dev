@@ -10,6 +10,44 @@
 
 // --
 
+S32 VNC_AuthChallenge(struct Config *cfg, U8 *data, U32 length)
+{
+#ifdef _AOS4_
+	struct VNCMsgPort port = {0};
+	struct IOStdReq *request = NULL;
+	U32 done = 0;
+	if (MsgPort_Init(&port))
+		request = AllocSysObjectTags(ASOT_IOREQUEST, ASOIOR_Size, sizeof(*request),
+			ASOIOR_ReplyPort, &port.vmp_MsgPort, TAG_END);
+	if (request && !OpenDevice(TIMERNAME, UNIT_ENTROPY, (PTR)request, 0))
+	{
+		while (done < length)
+		{
+			request->io_Command = TR_READENTROPY;
+			request->io_Data = data + done;
+			request->io_Length = length - done;
+			request->io_Actual = 0;
+			if (DoIO((PTR)request) || !request->io_Actual || request->io_Actual > length - done)
+				break;
+			done += request->io_Actual;
+		}
+		CloseDevice((PTR)request);
+	}
+	if (request)
+		FreeSysObject(ASOT_IOREQUEST, request);
+	MsgPort_Free(&port);
+	if (done != length)
+		Log_PrintF(cfg, LOGTYPE_Error, "timer.device could not provide a VNC authentication challenge");
+	return done == length;
+#else
+	U32 i;
+	(void)cfg;
+	for (i = 0; i < length; ++i)
+		data[i] = rand() & 0xff;
+	return TRUE;
+#endif
+}
+
 static S32 doAuth( struct Config *cfg )
 {
 U8 *Response;	//[16];
@@ -39,10 +77,8 @@ S32 rc;
 
 	// -- Send Challenge
 
-	for( cnt=0 ; cnt<16 ; cnt++ )
-	{
-		Challenge[cnt] = rand() & 0xff;
-	}
+	if (!VNC_AuthChallenge(cfg, Challenge, sizeof(Challenge)))
+		goto bailout;
 
 	memcpy( cfg->NetSend_SendBuffer, Challenge, 16 );
 
@@ -55,7 +91,7 @@ S32 rc;
 
 	// -- Read Response
 
-	rc = Func_NetRead( cfg, cfg->NetSend_SendBuffer, 16, 0 );
+	rc = Func_NetRead( cfg, cfg->NetSend_SendBuffer, 16, MSG_WAITALL );
 
 	if ( rc <= 0 )
 	{
@@ -141,6 +177,17 @@ bailout:
 
 S32 VNC_Authenticate_33( struct Config *cfg )
 {
+#ifdef HAVE_AMISSL
+	if (Config_TLSRequired(&cfg->cfg_Active_Settings))
+	{
+		U32 result[2] = {0, sizeof("TLS requires RFB 3.8") - 1};
+		char reason[] = "TLS requires RFB 3.8";
+		if ( Func_NetSend( cfg, result, sizeof(result) ) == sizeof(result) )
+			Func_NetSend( cfg, reason, result[1] );
+		return( TRUE );
+	}
+#endif
+
 S32 rejected;
 
 	if ( cfg->cfg_Active_Settings.Password[0] )

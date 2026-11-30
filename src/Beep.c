@@ -66,12 +66,9 @@ void Beep_Patch_Install( struct Config *cfg )
 {
 	Config = cfg;
 
-	// ptr oldfunc = SetFunction( ifc, offset, newfunc )
-	// DisplayBeep( iintuition, scr )
-
 	#ifdef _AOS4_
+	// SetMethod replaces a pointer in the interface table.
 	oldFunc = SetMethod( (PTR) IIntuition, offsetof( struct IntuitionIFace, DisplayBeep ), newFunc_aos4 );
-	CacheClearU();
 	#endif
 }
 

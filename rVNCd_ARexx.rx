@@ -1,0 +1,24 @@
+
+/* 
+** run : rx rVNCd_ARexx.rx 
+*/
+
+options results
+
+address RVNCD
+
+SERVERSTATUS
+
+say 'Server Status :' RESULT
+
+RESTARTSERVER
+
+say 'Restating Server :' RESULT
+
+STOPSERVER
+
+say 'Stopping Server :' RESULT
+
+QUIT
+
+say 'Quit Program :' RESULT

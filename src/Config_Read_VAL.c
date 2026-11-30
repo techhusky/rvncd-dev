@@ -61,7 +61,7 @@ S32 val;
 		{
 			if ( ! DoVerboseLocked )
 			{
-				DoVerbose = val;
+				cfg->cfg_LoadVerbose = val;
 
 				if ( DoVerbose > 0 )
 				{
@@ -130,6 +130,49 @@ S32 val;
 		case CFGID_Server_Protocol37:
 		{
 			cfg->cfg_Disk_Settings.Protocol37 = val;
+			break;
+		}
+
+		case CFGID_Server_RequireTLS:
+			cfg->cfg_Disk_Settings.RequireTLS = val;
+			break;
+		case CFGID_Server_AudioSend:
+			cfg->cfg_Disk_Settings.AudioSend = val;
+			break;
+		case CFGID_Server_AudioReceive:
+			cfg->cfg_Disk_Settings.AudioReceive = val;
+			break;
+		case CFGID_Server_AllowReboot:
+			cfg->cfg_Disk_Settings.AllowReboot = val;
+			break;
+		case CFGID_Server_CopyRect:
+			cfg->cfg_Disk_Settings.CopyRect = val;
+			break;
+		case CFGID_Server_Hextile:
+			cfg->cfg_Disk_Settings.Hextile = val;
+			break;
+		case CFGID_Server_TRLE:
+			cfg->cfg_Disk_Settings.TRLE = val;
+			break;
+		case CFGID_Server_ZRLE:
+			cfg->cfg_Disk_Settings.ZRLE = val;
+			break;
+		case CFGID_Server_Tight:
+			cfg->cfg_Disk_Settings.Tight = val;
+			break;
+		case CFGID_Server_TightJPEG:
+			cfg->cfg_Disk_Settings.TightJPEG = val;
+			break;
+		case CFGID_Server_DesktopSize:
+			cfg->cfg_Disk_Settings.DesktopSize = val;
+			break;
+		case CFGID_Server_LastRect:
+			cfg->cfg_Disk_Settings.LastRect = val;
+			break;
+
+		case CFGID_Server_Protocol38:
+		{
+			cfg->cfg_Disk_Settings.Protocol38 = val;
 			break;
 		}
 

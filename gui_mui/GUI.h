@@ -37,6 +37,8 @@ enum GUI_ID
 	// GID_Root,
 	GID_StartServer,
 	GID_StopServer,
+	GID_OpenSession,
+	GID_CloseSession,
 	// GID_Status,
 	// GID_LVSelect,
 	// GID_LVClickTab,
@@ -207,6 +209,7 @@ void			MUIGUI_CloseQuitWindow(			struct Config *cfg );
 
 //void			MUIGUI_BusySessionWindow(		struct Config *cfg, S32 val );
 S32				MUIGUI_OpenSessionWindow(		struct Config *cfg );
+void			MUIGUI_RefreshSessionWindow(	struct Config *cfg );
 void			MUIGUI_CloseSessionWindow(		struct Config *cfg );
 //void			MUIGUI_HandleSessionWindow(		struct Config *cfg );
 //void			myGUI_SessionMessage(			struct Config *cfg, struct CommandSession *msg );

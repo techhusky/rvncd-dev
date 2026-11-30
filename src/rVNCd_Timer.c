@@ -184,7 +184,7 @@ void Timer_Free( void )
 
 // --
 
-void Timer_Handle( struct Config *cfg UNUSED )
+void Timer_Handle( struct Config *cfg )
 {
 	// -- Remove Request
 
@@ -204,6 +204,8 @@ void Timer_Handle( struct Config *cfg UNUSED )
 	TimerIOReq->Time.Seconds = 0;
 	#endif
 	SendIO( (PTR) TimerIOReq );
+
+	Func_HandleQuit( cfg );
 
 	// -- 
 	#ifdef WIN_LAST

@@ -29,15 +29,15 @@ S32 rc;
 
 	// --- Version Exchange
 
-	/**/ if ( cfg->cfg_Disk_Settings.Protocol37 )
+	ver = 3;
+	rev = 3;
+	if ( cfg->cfg_Active_Settings.Protocol38 )
 	{
-		ver = 3;
-		rev = 7;
+		rev = 8;
 	}
-	else // ( cfg->cfg_Disk_Settings.Protocol33 )
+	else if ( cfg->cfg_Active_Settings.Protocol37 )
 	{
-		ver = 3;
-		rev = 3;
+		rev = 7;
 	}
 
 	// "RFB 003.003\n" - 12 bytes exactly
@@ -50,24 +50,25 @@ S32 rc;
 
 	rc = Func_NetSend( cfg, buf, 12 );
 
-	if ( rc <= 0 )
+	if ( rc != 12 )
 	{
 		goto bailout;
 	}
 
 	rc = Func_NetRead( cfg, buf, 12, MSG_WAITALL );
 
-	if ( rc <= 0 )
+	if ( rc != 12 )
 	{
 		goto bailout;
 	}
 
-	buf[12] = 0;
-
-	ver = 0;
-	rev = 0;
-
-	sscanf( buf, "RFB %d.%d\n", &ver, &rev );
+	if (( memcmp( buf, "RFB 003.00", 10 ) != 0 ) || ( buf[11] != '\n' ))
+	{
+		Log_PrintF( cfg, LOGTYPE_Error, "Invalid client protocol banner" );
+		goto bailout;
+	}
+	ver = 3;
+	rev = buf[10] - '0';
 
 	if ( DoVerbose > 0 )
 	{
@@ -76,7 +77,7 @@ S32 rc;
 
 	/**/ if (( ver == 3 ) && ( rev == 3 ))
 	{
-		if ( ! cfg->cfg_Disk_Settings.Protocol33 )
+		if ( ! cfg->cfg_Active_Settings.Protocol33 )
 		{
 			Log_PrintF( cfg, LOGTYPE_Warning, "Protocol v3.3 not enabled" );
 			goto bailout;
@@ -91,7 +92,7 @@ S32 rc;
 	}
 	else if (( ver == 3 ) && ( rev == 7 ))
 	{
-		if ( ! cfg->cfg_Disk_Settings.Protocol37 )
+		if ( ! cfg->cfg_Active_Settings.Protocol37 )
 		{
 			Log_PrintF( cfg, LOGTYPE_Warning, "Protocol v3.7 not enabled" );
 			goto bailout;
@@ -103,6 +104,21 @@ S32 rc;
 		}
 
 		cfg->NetSend_ClientProtocol = VNCProtocol_37;
+	}
+	else if (( ver == 3 ) && ( rev == 8 ))
+	{
+		if ( ! cfg->cfg_Active_Settings.Protocol38 )
+		{
+			Log_PrintF( cfg, LOGTYPE_Warning, "Protocol v3.8 not enabled" );
+			goto bailout;
+		}
+
+		if ( DoVerbose > 0 )
+		{
+			Log_PrintF( cfg, LOGTYPE_Info, ". Protocol version v%ld.%ld selected", ver, rev );
+		}
+
+		cfg->NetSend_ClientProtocol = VNCProtocol_38;
 	}
 	else
 	{

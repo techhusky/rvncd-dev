@@ -10,7 +10,7 @@
 
 // --
 
-S32 myEnc_RRE( struct Config *cfg, struct UpdateNode *un, U32 tilenr )
+S32 myEnc_RRE( struct Config *cfg, struct UpdateNode *un, U32 tilenr, enum VNCEncoding encoding )
 {
 S32 datalen;
 
@@ -21,11 +21,11 @@ S32 datalen;
 	}
 	else if ( cfg->GfxRead_Encode_ActivePixel.pm_BitsPerPixel <= 8 )
 	{
-		datalen = myEnc_RRE_8( cfg, un, tilenr );
+		datalen = myEnc_RRE_8( cfg, un, tilenr, encoding );
 	}
 	else if ( cfg->GfxRead_Encode_ActivePixel.pm_BitsPerPixel <= 16 )
 	{
-		datalen = myEnc_RRE_16( cfg, un, tilenr );
+		datalen = myEnc_RRE_16( cfg, un, tilenr, encoding );
 	}
 	else if ( cfg->GfxRead_Encode_ActivePixel.pm_BitsPerPixel <= 24 )
 	{
@@ -34,7 +34,7 @@ S32 datalen;
 	}
 	else if ( cfg->GfxRead_Encode_ActivePixel.pm_BitsPerPixel <= 32 )
 	{
-		datalen = myEnc_RRE_32( cfg, un, tilenr );
+		datalen = myEnc_RRE_32( cfg, un, tilenr, encoding );
 	}
 	else
 	{

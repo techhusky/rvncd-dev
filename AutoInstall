@@ -1,0 +1,4 @@
+
+IF EXISTS appdir:rVNCd
+	CopyStore rVNCd appdir:rVNCd
+ENDIF

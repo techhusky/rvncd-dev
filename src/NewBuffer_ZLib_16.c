@@ -104,10 +104,13 @@ S32 h;
 
 	// --
 	// Pack data, so we only send exactly what is requested
-	// Note: NetSend_SendBuffer have 4k extra buffer, so we are okay here
 
 	ibuf = (PTR) cfg->NetSend_EncBuffer;
-	obuf = (PTR) & cfg->NetSend_SendBuffer[ 2048 ];
+	obuf = mem_Alloc( (U32)w * h * 2 );
+	if ( ! obuf )
+	{
+		goto bailout;
+	}
 	pos = 0;
 
 	S32 xoff = x - ti->X;
@@ -127,26 +130,19 @@ S32 h;
 	zStream->next_in	= (PTR) obuf;
 	zStream->next_out	= (PTR) & cfg->NetSend_SendBuffer[ sizeof( struct ZLIBHeader ) ];
 	zStream->avail_in	= pos * sizeof( U16 );
-	zStream->avail_out	= cfg->NetSend_SendBufferSize;
+	zStream->avail_out = cfg->NetSend_SendBufferSize - sizeof( struct ZLIBHeader );
 
 	stat = Deflate( zStream, Z_SYNC_FLUSH );
+	mem_Free( obuf );
 
-	if ( stat != Z_OK )
+	if (( stat != Z_OK ) || ( zStream->avail_in ) || ( ! zStream->avail_out ))
 	{
 		SHELLBUF_PRINTF( "zlib deflate error\n" );
+		datalen = -2;
 		goto bailout;
 	}
 
-	size = cfg->NetSend_SendBufferSize - zStream->avail_out;
-
-	if ( cfg->NetSend_EncBufferUsed < size )
-	{
-		// Not an error, just return -1 and try next Encoding
-		#ifdef DEBUG
-		SHELLBUF_PRINTF( "zlib buffer became larger, than RAW data\n" );
-		#endif
-		goto bailout;
-	}
+	size = cfg->NetSend_SendBufferSize - sizeof( struct ZLIBHeader ) - zStream->avail_out;
 
 	// --
 
@@ -165,7 +161,7 @@ S32 h;
 
 	cfg->SessionStatus.si_Pixels_Send += w*h;
 	cfg->SessionStatus.si_Tiles_Total++;
-	cfg->SessionStatus.si_Tiles_ZLib++;
+	cfg->SessionStatus.si_Tiles[ENCODE_ZLib]++;
 
 	// --
 

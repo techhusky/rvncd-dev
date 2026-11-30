@@ -390,6 +390,10 @@ S32 pos;
 
 	// --
 
+#ifdef HAVE_CGFX
+	/* CyberGraphX capture delivers ARGB scanlines. */
+	mySetGeneric(cfg, msg);
+#else
 	pos = 0;
 
 	while( my_Modes[pos].Format )
@@ -429,6 +433,8 @@ S32 pos;
 
 		format[pos].Function( cfg, msg );
 	}
+
+#endif
 
 	// --
 

@@ -16,9 +16,9 @@ static void mySetScreen( struct Config *cfg, struct Screen *scr );
 #define DO_OWN_CMP_CPY
 #ifdef  DO_OWN_CMP_CPY
 
-static inline U32 myMemCompare( U64 *buf2, U64 *buf1, U32 size )
+static inline U64 myMemCompare( U64 *buf2, U64 *buf1, U32 size )
 {
-U32 dirty;
+U64 dirty;
 U32 loop;
 U32 rem;
 U64 a;
@@ -749,7 +749,7 @@ S32 pos;
 
 			if ( cfg->GfxRead_Screen_Adr )
 			{
-				if ( --pos < 0 )
+				if (( --pos < 0 ) || ( (U32)pos >= cfg->GfxRead_Screen_Tiles ))
 				{
 					pos = cfg->GfxRead_Screen_Tiles - 1;
 				}
@@ -837,7 +837,7 @@ S32 stat;
 		Delay( 2 );
 	}
 
-	Parent = sm->Parent;
+	Parent = NULL;
 	Config = sm->Config;
 
 	//--------
@@ -853,7 +853,7 @@ S32 stat;
 		Config->cfg_GfxReadStatus = PROCESS_Running;
 
 		// Set signal after Status
-		Signal( Parent, SIGBREAKF_CTRL_E );
+		Process_ReplyStart( sm, TRUE );
 
 		// --
 
@@ -863,11 +863,7 @@ S32 stat;
 
 		// --
 
-		Config->cfg_GfxReadStatus = PROCESS_Stopping;
-
-		Parent = Config->GfxRead_Exit;
-
-		Config->GfxRead_Task = NULL;
+		Parent = Process_BeginCleanup( & Config->cfg_GfxReadStatus, & Config->GfxRead_Task, & Config->GfxRead_Exit );
 	}
 
 	myProcess_Free( Config );
@@ -876,7 +872,11 @@ S32 stat;
 
 	//--------
 
-	if ( Parent )
+	if ( ! stat )
+	{
+		Process_ReplyStart( sm, FALSE );
+	}
+	else if ( Parent )
 	{
 		Forbid();
 		Signal( Parent, SIGBREAKF_CTRL_F );
@@ -890,8 +890,7 @@ S32 myStart_Gfx_Read( struct Config *cfg )
 struct StartMessage msg;
 struct Process *process;
 S32 error;
-U32 mask;
-U32 wait;
+S32 signal;
 
 	error = TRUE;
 
@@ -910,7 +909,13 @@ U32 wait;
 
 	if ( cfg->cfg_GfxReadStatus == PROCESS_Stopped )
 	{
+		signal = AllocSignal( -1 );
+		if ( signal < 0 )
+		{
+			return( TRUE );
+		}
 		msg.Parent = FindTask( NULL );
+		msg.Signal = 1UL << signal;
 		msg.Config = cfg;
 
 		#ifdef _AOS4_
@@ -941,28 +946,12 @@ U32 wait;
 			process->pr_Task.tc_UserData = & msg;
 			#endif
 
-			wait = SIGBREAKF_CTRL_E | SIGBREAKF_CTRL_F ;
-
-			while( TRUE )
-			{
-				mask = Wait( wait );
-
-				// CTRL+E is meaning every thing is okey
-				if ( mask & SIGBREAKF_CTRL_E )
-				{
-					break;
-				}
-
-				// CTRL+F is means failure
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-			}
+			Wait( msg.Signal );
+			error = ! msg.Started;
 		}
+		FreeSignal( signal );
 	}
-
-	if ( cfg->cfg_GfxReadStatus == PROCESS_Running )
+	else if ( cfg->cfg_GfxReadStatus == PROCESS_Running )
 	{
 		error = FALSE;
 	}
@@ -974,74 +963,15 @@ U32 wait;
 
 void myStop_Gfx_Read( struct Config *cfg )
 {
-U32 mask;
-S32 cnt;
-
-	if ( DoVerbose > 2 )
-	{
-		SHELLBUF_PRINTF( "myStop_Gfx_Read\n" );
-	}
-
 	#ifdef DEBUG
 	if ( cfg->UserCount > 0 )
 	{
-		SHELLBUF_PRINTF( "\n##\n## WARNING User(s) %d still connected\n##\n\n", cfg->UserCount );		
+		SHELLBUF_PRINTF( "\n##\n## WARNING User(s) %d still connected\n##\n\n", cfg->UserCount );
 		Delay( 2 );
 	}
 	#endif
 
-	// 0 = off, 1 = starting, 2 = running, 3 = shutting down
-	if ( cfg->cfg_GfxReadStatus != PROCESS_Stopped )
-	{
-		while(( cfg->cfg_GfxReadStatus == PROCESS_Starting ) 
-		||	  ( cfg->cfg_GfxReadStatus == PROCESS_Stopping ))
-		{
-			Delay( 2 );
-		}
-
-		if ( cfg->cfg_GfxReadStatus == PROCESS_Running )
-		{
-			cfg->GfxRead_Exit = FindTask( NULL );
-
-			if ( DoVerbose > 2 )
-			{
-				SHELLBUF_PRINTF( "GfxRead: Sending CTRL+D+E\n" );
-			}
-
-			// Clear CTRL+F
-			SetSignal( 0L, SIGBREAKF_CTRL_F );
-
-			// Send Break Signal(s)
-			Signal( cfg->GfxRead_Task, NET_EXIT_SIGNAL );
-
-			cnt = 0;
-
-			while( TRUE )
-			{
-				mask = CheckSignal( SIGBREAKF_CTRL_F );
-
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-				else
-				{
-					Delay( 5 );
-
-					if ( ! ( ++cnt % 50 ))
-					{
-						Signal( cfg->GfxRead_Task, NET_EXIT_SIGNAL );
-						SHELLBUF_PRINTF1( "myStop_Gfx_Read still waiting : %" PRId32 "\n", cnt );
-					}
-				}
-			}
-
-			if ( cnt >= 50 )
-			{
-				SHELLBUF_PRINTF( "\n" );
-			}
-		}
-	}
+	Process_Stop( & cfg->cfg_GfxReadStatus, & cfg->GfxRead_Task, & cfg->GfxRead_Exit, NULL, "GfxRead" );
 }
 
 // --

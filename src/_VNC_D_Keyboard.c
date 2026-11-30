@@ -7,6 +7,7 @@
 // --
 
 #include "rVNCd.h"
+#include <exec/errors.h>
 
 // --
 
@@ -29,6 +30,12 @@ struct KeyMessage
 #endif
 
 // --
+
+static S32 AllowRemoteReboot(const struct Config *cfg)
+{
+	return cfg->cfg_Active_Settings.Password[0] &&
+		Config_FeatureFlag("RVNCD_ALLOW_REBOOT", cfg->cfg_Active_Settings.AllowReboot);
+}
 
 S32 VNC_Keyboard( struct Config *cfg )
 {
@@ -660,6 +667,11 @@ S32 rc;
 		if ((( IEQUALIFIER_CONTROL | IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND ) & cfg->NetRead_Qualifier )
 		==	(( IEQUALIFIER_CONTROL | IEQUALIFIER_LCOMMAND | IEQUALIFIER_RCOMMAND )))
 		{
+			if (!AllowRemoteReboot(cfg))
+			{
+				error = FALSE;
+				goto bailout;
+			}
 			CloseSocket( cfg->NetRead_ClientSocket );
 			CloseSocket( cfg->NetSend_ClientSocket );
 			Delay( 2 );
@@ -671,6 +683,11 @@ S32 rc;
 		if ((( IEQUALIFIER_CONTROL | IEQUALIFIER_LALT | IEQUALIFIER_RALT ) & cfg->NetRead_Qualifier )
 		==	(( IEQUALIFIER_CONTROL | IEQUALIFIER_LALT | IEQUALIFIER_RALT )))
 		{
+			if (!AllowRemoteReboot(cfg))
+			{
+				error = FALSE;
+				goto bailout;
+			}
 			CloseSocket( cfg->NetRead_ClientSocket );
 			CloseSocket( cfg->NetSend_ClientSocket );
 			Delay( 2 );
@@ -696,9 +713,17 @@ S32 rc;
 		IOReq->io_Length		= sizeof( Event );
 		IOReq->io_Flags			= 0;
 
-		DoIO( (PTR) IOReq );
+		S32 result = DoIO((PTR)IOReq);
+		if (result == IOERR_NOCMD)
+		{
+			IOReq->io_Command = IND_WRITEEVENT;
+			IOReq->io_Flags = 0;
+			result = DoIO((PTR)IOReq);
+		}
+		if (!result)
+			cfg->NetRead_RemoteKeys[code & 127] = km->km_Down != 0;
 
-		if ( km->km_Down == 0 )
+		if ( !result && km->km_Down )
 		{
 			if (( code < KEYCODE_FIRSTQUALIFIER ) || ( code > KEYCODE_LASTQUALIFIER ))
 			{

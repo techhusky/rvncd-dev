@@ -1,0 +1,24 @@
+# Build the distribution archive with make -f makefile_archive.
+SYS ?= AOS4
+ARCHIVE ?= $(CURDIR)/$(if $(filter AOS3,$(SYS)),rVNCd_aos3,rVNCd).lha
+AREXX ?= $(if $(filter AOS4,$(SYS)),1,0)
+TLS ?= $(if $(filter AOS4,$(SYS)),1,0)
+
+.PHONY: all build_archive
+
+all: build_archive
+
+build_archive:
+	@set -eu; \
+	stage=$$(mktemp -d .rvncd-archive.XXXXXX); \
+	trap 'rm -rf "$$stage"' 0; \
+	mkdir -p "$$stage/rVNCd"; \
+	$(MAKE) -f makefile BINDIR="$$stage/bin" OBJDIR="$$stage/obj" SYS=$(SYS) AREXX=$(AREXX) TLS=$(TLS) all; \
+	if [ "$(SYS)" = AOS4 ]; then \
+		cp AutoInstall "$$stage/rVNCd/"; \
+	fi; \
+	cp "$$stage"/bin/*.exe "$$stage/rVNCd/rVNCd"; \
+	cp rVNCd.info rVNCd_ARexx.rx rVNCd.Doc rVNCd.RelNotes rVNCd.Config_example \
+		README.md LICENSE AUTHORS "$$stage/rVNCd/"; \
+	(cd "$$stage" && lha a rVNCd.lha rVNCd && lha t rVNCd.lha); \
+	mv -f "$$stage/rVNCd.lha" "$(ARCHIVE)"

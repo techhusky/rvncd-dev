@@ -19,7 +19,9 @@ Object *o;
 		MUIA_Group_Child,		MUI_NewObject( MUIC_Rectangle,
 		End,
 
-		MUIA_Group_Child,	SimpleButton( "Protocol" ),
+		MUIA_Group_Child,	MUI_NewObject(MUIC_Text,
+			MUIA_Text_Contents, "Protocol settings are read from rVNCd.config.",
+		End,
 
 		MUIA_Group_Child,		MUI_NewObject( MUIC_Rectangle,
 		End,

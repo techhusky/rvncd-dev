@@ -28,7 +28,8 @@ S32 retval;
 	retval = FALSE;
 
 	AppBase = OpenLibrary( "application.library", 53 );
-	IApplication = (PTR) GetInterface( AppBase, "application", 2, NULL );
+	if ( AppBase )
+		IApplication = (PTR) GetInterface( AppBase, "application", 2, NULL );
 
 	if ( ! IApplication )
 	{
@@ -37,7 +38,10 @@ S32 retval;
 	}
 
 	AppID = RegisterApplication( "rVNCd",
-		REGAPP_AppNotifications, TRUE,
+		REGAPP_Description, "VNC server",
+		#ifdef GUI_RA
+		REGAPP_HasIconifyFeature, !cfg->cfg_Program_DisableGUI,
+		#endif
 		REGAPP_WBStartup, (U32) wbmsg,
 		REGAPP_LoadPrefs, FALSE,
 		REGAPP_SavePrefs, FALSE,
@@ -97,6 +101,50 @@ void App_Free( void )
 
 // --
 
+void App_SetHidden( S32 hidden )
+{
+	if ( AppID )
+		SetApplicationAttrs( AppID, APPATTR_Hidden, hidden, TAG_END );
+}
+
+#ifdef GUI_RA
+static void App_Show( struct Config *cfg )
+{
+	if ( cfg->cfg_Program_DisableGUI )
+		return;
+
+	// Open the main window and restore any other windows hidden by App_Hide.
+	cfg->cfg_WinData[WIN_Main].Status = WINSTAT_Open;
+	for ( S32 window = WIN_LAST - 1; window >= 0; window-- )
+	{
+		if ( cfg->cfg_WinData[window].OpenWin && cfg->cfg_WinData[window].Status == WINSTAT_Open )
+			cfg->cfg_WinData[window].OpenWin( cfg );
+	}
+
+	if ( cfg->cfg_WinData[WIN_Main].WindowAdr )
+	{
+		struct Window *mainWindow = cfg->cfg_WinData[WIN_Main].WindowAdr;
+		ScreenToFront( mainWindow->WScreen );
+		WindowToFront( mainWindow );
+		ActivateWindow( mainWindow );
+		App_SetHidden( FALSE );
+	}
+}
+
+static void App_Hide( struct Config *cfg )
+{
+	if ( cfg->cfg_Program_DisableGUI )
+		return;
+
+	for ( S32 window = 0; window < WIN_LAST; window++ )
+	{
+		if ( cfg->cfg_WinData[window].CloseWin && cfg->cfg_WinData[window].Status != WINSTAT_Close )
+			cfg->cfg_WinData[window].CloseWin( cfg );
+	}
+	App_SetHidden( TRUE );
+}
+#endif
+
 void App_Handle( struct Config *cfg UNUSED )
 {
 struct ApplicationMsg *msg;
@@ -117,29 +165,15 @@ struct ApplicationMsg *msg;
 				break;
 			}
 
+			#ifdef GUI_RA
 			case APPLIBMT_Hide:
-			{
-				SHELLBUF_PRINTF( "AppLib: Hide\n" );
+				App_Hide( cfg );
 				break;
-			}
-
 			case APPLIBMT_Unhide:
-			{
-				SHELLBUF_PRINTF( "AppLib: Unhide\n" );
-				break;
-			}
-
 			case APPLIBMT_ToFront:
-			{
-				SHELLBUF_PRINTF( "AppLib: ToFront\n" );
+				App_Show( cfg );
 				break;
-			}
-
-			case APPLIBMT_OpenPrefs:
-			{
-				SHELLBUF_PRINTF( "AppLib: OpenPrefs\n" );
-				break;
-			}
+			#endif
 
 			default:
 			{
