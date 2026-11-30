@@ -507,8 +507,9 @@ void mySetEncoding_Format( struct Config *cfg, enum VNCPix Format )
 
 			case VNCPix_CLUT:
 			{
-				// CLUT screens get palette expanded into
-				// 0x00RRGGBB chunky while reading tiles
+				// CLUT screens store pen values, which are
+				// expanded into 0x00RRGGBB chunky while reading
+				// tiles via ReadPixelArray8() + the screen palette
 				mySetEncoding_Message( cfg, & myRGB888, FALSE );
 				break;
 			}

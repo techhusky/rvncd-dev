@@ -92,7 +92,6 @@ S32 ts;
 	{
 		U32 *pal;
 		U32 *dst;
-		U32 i;
 
 		// CLUT screens store pen values, not RGB data.
 		myRead_Palette( cfg, scr );
@@ -100,39 +99,10 @@ S32 ts;
 		pal = cfg->GfxRead_Palette;
 		dst = (PTR) buf1;
 
-		if ( cfg->GfxRead_Screen_IsP96 )
 		{
-			// P96 : read pen values, 1 byte per pixel
-
-			ri.Memory		= buf1;
-			ri.BytesPerRow	= ts;
-			ri.RGBFormat	= RGBFB_CLUT;
-
-			p96ReadPixelArray(
-				& ri, 				// ri
-				0,					// DestX,
-				0,					// DestY,
-				& scr->RastPort,	// rp
-				sx,					// SrcX,
-				sy,					// SrcY,
-				ti[tilenr].W,		// SizeX (Width)
-				ti[tilenr].H		// SizeY (Height)
-			);
-
-			// Expand pens to chunky pixels in place, backwards
-			// so the new 4 byte pixels do not overwrite the pens
-			// still to be read
-
-			for( i = ts*ts ; i-- ; )
-			{
-				dst[i] = pal[ buf1[i] ];
-			}
-		}
-		else
-		{
-			// Native chipset screen : planar bitplanes.
-			// ReadPixelArray8() returns pen values, rows are
-			// padded to RASSIZE( W, 1 ) bytes.
+			// ReadPixelArray8() returns pen values for both native
+			// planar bitmaps and P96 chunky CLUT bitmaps, at any depth.
+			// Rows are padded to RASSIZE( W, 1 ) bytes.
 
 			struct RastPort *trp = cfg->GfxRead_TempRP;
 			U8 *pens = cfg->GfxRead_PenBuffer;

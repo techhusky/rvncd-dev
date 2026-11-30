@@ -33,7 +33,8 @@ enum VNCPix vnc_mode;
 
 	switch( p96_mode )
 	{
-		case RGBFB_CLUT: // 0
+		case RGBFB_NONE: // planar mode, still palette based
+		case RGBFB_CLUT: // 1
 		{
 			vnc_mode = VNCPix_CLUT;
 

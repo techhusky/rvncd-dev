@@ -56,11 +56,23 @@ struct BitMap *bm;
 
 	bm = scr->RastPort.BitMap;
 
-	trp->BitMap = AllocBitMap( TEMP_RP_WIDTH, 1,
-		bm->Depth,
-		bm->Flags & BMF_INTERLEAVED,
-		NULL
-	);
+	if ( cfg->GfxRead_Screen_IsP96 )
+	{
+		// RTG bitmap : use P96 attributes, flags are not meaningful
+		trp->BitMap = AllocBitMap( TEMP_RP_WIDTH, 1,
+			p96GetBitMapAttr( bm, P96BMA_DEPTH ),
+			0,
+			NULL
+		);
+	}
+	else
+	{
+		trp->BitMap = AllocBitMap( TEMP_RP_WIDTH, 1,
+			bm->Depth,
+			bm->Flags & BMF_INTERLEAVED,
+			NULL
+		);
+	}
 
 	if ( ! trp->BitMap )
 	{
@@ -100,12 +112,30 @@ void myUpdate_Screen_Info( struct Config *cfg, struct Screen *scr )
 		// P96 
 		RGBFTYPE pixfmt = p96GetBitMapAttr( scr->RastPort.BitMap, P96BMA_RGBFORMAT );
 
+		if ( DoVerbose > 0 )
+		{
+			Log_PrintF( cfg, LOGTYPE_Info,
+				"P96 screen pixfmt=%ld depth=%ld bpp=%ld colormap=%s count=%ld",
+				(LONG) pixfmt,
+				(LONG) p96GetBitMapAttr( scr->RastPort.BitMap, P96BMA_DEPTH ),
+				(LONG) p96GetBitMapAttr( scr->RastPort.BitMap, P96BMA_BITSPERPIXEL ),
+				scr->ViewPort.ColorMap ? "yes" : "no",
+				scr->ViewPort.ColorMap ? (LONG) scr->ViewPort.ColorMap->Count : -1L
+			);
+		}
+
 		// P96
 		cfg->GfxRead_Screen_ModeID		= modeid;
 		cfg->GfxRead_Screen_Format		= myConvert_P96_2_VNC_Mode( pixfmt );
 		cfg->GfxRead_Screen_ViewWidth	= p96GetModeIDAttr( modeid, P96IDA_WIDTH );
 		cfg->GfxRead_Screen_ViewHeight	= p96GetModeIDAttr( modeid, P96IDA_HEIGHT );
 		cfg->GfxRead_Screen_IsP96		= TRUE;
+
+		// CLUT screens : pens read via ReadPixelArray8(), same as native
+		if ( cfg->GfxRead_Screen_Format == VNCPix_CLUT )
+		{
+			myTempRP_Init( cfg, scr );
+		}
 	}
 	else
 	{
