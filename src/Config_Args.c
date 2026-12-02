@@ -30,6 +30,7 @@ static void Config_Usage( void )
 	SHELLBUF_PRINTF( "  CONFIG=<file>   Specify the config file\n" );
 	SHELLBUF_PRINTF( "  PORT=<port>     Specify the network port to listen on\n" );
 	SHELLBUF_PRINTF( "  SCREEN=<name>   Screen to capture (\"#n\" = screen list index)\n" );
+	SHELLBUF_PRINTF( "  KEYBOARD=<name> Keyboard map (\"Mac\" = Mac client keymap)\n" );
 
 	#ifdef __HAVE__RVNCD__GUI__
 	SHELLBUF_PRINTF( "  NOGUI           Disables GUI\n" );
@@ -73,6 +74,7 @@ enum
 	#endif // HAVE_CXBROKER
 
 	ARG_SCREEN,
+	ARG_KEYBOARD,
 	ARG_HELP,
 	ARG_LAST
 };
@@ -96,6 +98,7 @@ static const STR ArgTemplate =
 	#endif // HAVE_CXBROKER
 
 	"SCREEN/K,"
+	"KEYBOARD/K,"
 	"HELP/S";
 
 static struct RDArgs *	ParsedRD	= NULL;
@@ -151,6 +154,7 @@ static const struct WBToolArg WBToolArgs[] =
 	#endif // HAVE_CXBROKER
 
 	{ "SCREEN",		ARG_SCREEN,		'K' },
+	{ "KEYBOARD",	ARG_KEYBOARD,	'K' },
 	{ "HELP",		ARG_HELP,		'S' },
 
 	{ NULL, 0, 0 }
@@ -478,6 +482,12 @@ S32 val;
 		{
 			strncpy( cfg->cfg_Disk_Settings.ScreenName, (STR) ParsedArgs[ARG_SCREEN], MAX_SCREENNAME );
 			cfg->cfg_Disk_Settings.ScreenName[ MAX_SCREENNAME ] = 0;
+		}
+
+		if ( ParsedArgs[ARG_KEYBOARD] )
+		{
+			strncpy( cfg->cfg_Disk_Settings.KeyboardName, (STR) ParsedArgs[ARG_KEYBOARD], MAX_KEYBOARDMODE );
+			cfg->cfg_Disk_Settings.KeyboardName[ MAX_KEYBOARDMODE ] = 0;
 		}
 
 		if ( ParsedRD )

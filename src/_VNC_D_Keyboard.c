@@ -74,6 +74,38 @@ S32 cnt;
 
 // --
 
+// Mac clients reshuffle the modifier keys (e.g. TigerVNC sends
+// CmdL as Alt_L 0xffe9 and CmdR as Super_L 0xffeb).
+// Keyboard=Mac : Control + Command keysym -> Amiga key.
+
+#define KEYCOMBO_LAMIGA		1
+#define KEYCOMBO_RAMIGA		2
+#define KEYCOMBO_RALT		4
+
+static S32 myKeyboard_MacMode( struct Config *cfg )
+{
+STR name;
+STR mac;
+S32 ca;
+S32 cb;
+
+	name = cfg->cfg_Disk_Settings.KeyboardName;
+	mac	 = "Mac";
+
+	while( 1 )
+	{
+		ca = tolower( (U8) * name++ );
+		cb = tolower( (U8) * mac++ );
+
+		if (( ca != cb ) || ( ! ca ))
+		{
+			return( ca == cb );
+		}
+	}
+}
+
+// --
+
 #if 0
 
 struct KeyMessage
@@ -137,7 +169,60 @@ S32 rc;
 
 	// -- Check if our Active screen is Front Most
 
-	switch( km->km_Key )
+	{
+	U32 key;
+	S32 mac;
+
+	key = km->km_Key;
+	mac = myKeyboard_MacMode( cfg );
+
+	if ( km->km_Down )
+	{
+		// Mac keymap : Command keysym -> Amiga key with Control,
+		// Right Alt without (CmdL already arrives as Alt_L)
+
+		if ( mac )
+		{
+			if (( cfg->NetRead_Qualifier & IEQUALIFIER_CONTROL ) && ( key == 0xffe9 ))
+			{
+				key = 0xffe7;			// CmdL -> Left Amiga
+				cfg->NetRead_KeyboardCombo |= KEYCOMBO_LAMIGA;
+			}
+			else if (( cfg->NetRead_Qualifier & IEQUALIFIER_CONTROL ) && ( key == 0xffeb ))
+			{
+				key = 0xffec;			// CmdR -> Right Amiga
+				cfg->NetRead_KeyboardCombo |= KEYCOMBO_RAMIGA;
+			}
+			else if ( key == 0xffeb )
+			{
+				key = 0xffea;			// CmdR -> Right Alt
+				cfg->NetRead_KeyboardCombo |= KEYCOMBO_RALT;
+			}
+		}
+	}
+	else
+	{
+		// Release : translate whenever the matching down was translated,
+		// even if Control was already released
+
+		if (( cfg->NetRead_KeyboardCombo & KEYCOMBO_LAMIGA ) && ( key == 0xffe9 ))
+		{
+			key = 0xffe7;
+			cfg->NetRead_KeyboardCombo &= ~KEYCOMBO_LAMIGA;
+		}
+		else if (( cfg->NetRead_KeyboardCombo & KEYCOMBO_RAMIGA ) && ( key == 0xffeb ))
+		{
+			key = 0xffec;
+			cfg->NetRead_KeyboardCombo &= ~KEYCOMBO_RAMIGA;
+		}
+		else if (( cfg->NetRead_KeyboardCombo & KEYCOMBO_RALT ) && ( key == 0xffeb ))
+		{
+			key = 0xffea;
+			cfg->NetRead_KeyboardCombo &= ~KEYCOMBO_RALT;
+		}
+	}
+
+	switch( key )
 	{
 		case 0xff08: // Backspace
 		{
@@ -638,6 +723,7 @@ S32 rc;
 		}
 
 		case 0xffea: // Right Alt
+		case 0xfe03: // ISO_Level3_Shift - AltGr / Mac Right Option
 		{
 			if ( km->km_Down )
 			{
@@ -673,7 +759,6 @@ S32 rc;
 
 		case 0xffe8: // Right Meta - Mac Right Command
 		case 0xffee: // Right Hyper
-		case 0xfe03: // Alt_R - Mac Right Option
 		case 0xffec: // Right Super - Mac Right Command
 		{
 			if ( km->km_Down )
@@ -727,6 +812,7 @@ S32 rc;
 			code = buf[0];
 		}
 	}
+	}
 
 	if ( ! discarded )
 	{
@@ -765,6 +851,14 @@ S32 rc;
 
 		Event.ie_Class			= IECLASS_RAWKEY;
 		Event.ie_Qualifier		= cfg->NetRead_Qualifier;
+
+		// Mac keymap : hide Control while an Amiga-combo key is held,
+		// so Ctrl+CmdR+C arrives as plain RAmiga+C
+		if ( cfg->NetRead_KeyboardCombo )
+		{
+			Event.ie_Qualifier &= ~IEQUALIFIER_CONTROL;
+		}
+
 		Event.ie_Code			= code;
 		Event.ie_Prev1DownCode	= cfg->NetRead_KeyboardPrevCode[0];
 		Event.ie_Prev1DownQual	= cfg->NetRead_KeyboardPrevQual[0];

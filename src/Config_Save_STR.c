@@ -51,6 +51,12 @@ STR str;
 			break;
 		}
 
+		case CFGID_Server_Keyboard:
+		{
+			str = cfg->cfg_Disk_Settings.KeyboardName;
+			break;
+		}
+
 		case CFGID_Action_ProgramStart:
 		{
 			str = ActionBuffer_ProgramStart;

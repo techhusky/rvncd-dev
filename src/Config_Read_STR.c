@@ -74,6 +74,13 @@ STR str;
 			break;
 		}
 
+		case CFGID_Server_Keyboard:
+		{
+			strncpy( cfg->cfg_Disk_Settings.KeyboardName, str, MAX_KEYBOARDMODE );
+			cfg->cfg_Disk_Settings.KeyboardName[ MAX_KEYBOARDMODE ] = 0;
+			break;
+		}
+
 		case CFGID_Action_ProgramStart:
 		{
 			strncpy( ActionBuffer_ProgramStart, str, MAX_ACTIONBUFFER );

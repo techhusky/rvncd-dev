@@ -122,6 +122,7 @@ typedef char* STR;
 #define MAX_SERVERNAME			256
 #define MAX_SERVERPASSWORD		8
 #define MAX_SCREENNAME			160
+#define MAX_KEYBOARDMODE		16
 #define MAX_USERS				1
 #define MAX_ACTIONBUFFER		1024
 

@@ -39,6 +39,7 @@ static const struct CFGNODE myServer2[] =
 	CFG_STR( "Name",				CFGID_Server_Name, MAX_SERVERNAME ),
 	CFG_STR( "Password",			CFGID_Server_Password, MAX_SERVERPASSWORD ),
 	CFG_STR( "Screen",				CFGID_Server_Screen, MAX_SCREENNAME ),
+	CFG_STR( "Keyboard",			CFGID_Server_Keyboard, MAX_KEYBOARDMODE ),
 
 	CFG_VAL( "EncRRE",				CFGID_Server_EncRRE, 0, 1 ),
 	CFG_VAL( "EncZLIB",				CFGID_Server_EncZLIB, 0, 1 ),
@@ -193,6 +194,7 @@ PTR node;
 	sprintf( cfg->cfg_Disk_Settings.Name, "Amiga VNC Server" );
 	cfg->cfg_Disk_Settings.Password[0] = 0;
 	cfg->cfg_Disk_Settings.ScreenName[0] = 0;
+	cfg->cfg_Disk_Settings.KeyboardName[0] = 0;
 	cfg->cfg_Disk_Settings.ScreenViewMode = VIEWMODE_Page;
 	cfg->cfg_Disk_Settings.Protocol33 = TRUE;
 	cfg->cfg_Disk_Settings.Protocol37 = TRUE;

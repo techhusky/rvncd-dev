@@ -53,6 +53,7 @@ enum CFGID
 	CFGID_Server_DisableBlanker,
 	CFGID_Server_DelayFrequency,
 	CFGID_Server_Screen,
+	CFGID_Server_Keyboard,
 
 	// Log
 	CFGID_Log_Enable,
@@ -189,6 +190,7 @@ struct Settings
 	char		Name[MAX_SERVERNAME+1];				// Save
 	char		Password[MAX_SERVERPASSWORD+1];		// Save
 	char		ScreenName[MAX_SCREENNAME+1];		// Save : "" = default, "#n" = screen list index
+	char		KeyboardName[MAX_KEYBOARDMODE+1];	// Save : "" = default, "Mac" = Mac client keymap
 };
 
 // --
@@ -398,6 +400,7 @@ struct Config
 	struct InputIFace *		NetRead_IInput;
 	U16						NetRead_KeyboardPrevCode[2];
 	U16						NetRead_KeyboardPrevQual[2];
+	U32						NetRead_KeyboardCombo;
 	U32						NetRead_OldMousePos;
 	S32						NetRead_OldMouseButtons;
 	S32						NetRead_Qualifier;
