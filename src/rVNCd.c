@@ -175,9 +175,6 @@ BPTR newdir;
 		}
 	}
 
-	#ifndef GUI_MUI
-	// MUI have ARexx+Cx buildin
-
 	// ----
 	// ARexx
 	#ifdef HAVE_AREXX
@@ -192,6 +189,9 @@ BPTR newdir;
 	}
 
 	#endif // HAVE_AREXX
+
+#ifndef GUI_MUI
+	// MUI have CxBroker buildin
 
 	// ----
 	// CxBroker
@@ -280,10 +280,11 @@ BPTR newdir;
 				AppBit | 
 				#endif // HAVE_APPLIB
 
-				#ifndef GUI_MUI
 				#ifdef HAVE_AREXX
 				ARexxBit | 
 				#endif // HAVE_AREXX
+
+				#ifndef GUI_MUI
 				#ifdef HAVE_CXBROKER
 				CxBrokerMsgPort.vmp_SignalBit |
 				#endif // HAVE_CXBROKER
@@ -348,20 +349,22 @@ BPTR newdir;
 		}
 		#endif // HAVE_APPLIB
 
-		#ifndef GUI_MUI
 		#ifdef HAVE_AREXX
 		if ( mask & ARexxBit )
 		{
 			ARexx_Handle( cfg );
 		}
 		#endif // HAVE_AREXX
+
+#ifndef GUI_MUI
+		// MUI have CxBroker buildin
 		#ifdef HAVE_CXBROKER
 		if ( mask & CxBrokerMsgPort.vmp_SignalBit )
 		{
 			CxBroker_Handle( cfg );
 		}
 		#endif // HAVE_CXBROKER
-		#endif // GUI_MUI
+#endif // GUI_MUI
 
 		if ( mask & ActiveGUI.gui_SignalBits )
 		{
@@ -380,6 +383,12 @@ BPTR newdir;
 		{
 			Timer_Handle( cfg );
 		}
+
+		#ifdef HAVE_AREXX
+		// Reconcile ARexx state with cfg_Program_DisableARexx
+		// in case it was changed while running
+		ARexx_Sync( cfg );
+		#endif // HAVE_AREXX
 	}
 
 	// --
@@ -428,14 +437,16 @@ bailout:
 			}
 		}
 
-		#ifndef GUI_MUI
-		#ifdef HAVE_CXBROKER
-		CxBroker_Free( cfg );
-		#endif // HAVE_CXBROKER
 		#ifdef HAVE_AREXX
 		ARexx_Free( cfg );
 		#endif // HAVE_AREXX
-		#endif // GUI_MUI
+
+#ifndef GUI_MUI
+		// MUI have CxBroker buildin
+		#ifdef HAVE_CXBROKER
+		CxBroker_Free( cfg );
+		#endif // HAVE_CXBROKER
+#endif // GUI_MUI
 
 		if ( ActiveEncoding )
 		{

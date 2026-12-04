@@ -143,6 +143,27 @@ void ARexx_Free( struct Config *cfg UNUSED )
 
 // --
 
+void ARexx_Sync( struct Config *cfg )
+{
+	if ( cfg->cfg_Program_DisableARexx )
+	{
+		if ( ARexxBit )
+		{
+			ARexx_Free( cfg );
+		}
+	}
+	else if ( ! ARexxBit )
+	{
+		if ( ! ARexx_Init( cfg ))
+		{
+			// Prevent retrying every main loop iteration
+			cfg->cfg_Program_DisableARexx = TRUE;
+		}
+	}
+}
+
+// --
+
 void ARexx_Handle( struct Config *cfg UNUSED )
 {
 	IDoMethod( myARexxObject, AM_HANDLEEVENT );
@@ -354,9 +375,10 @@ STR str =
 	" RESTARTSERVER"
 	" SERVERSTATUS"
 	" QUIT"
-	" LOADCONFIG"
+	" FORCEQUIT"
+	" LOADCONFIG <file>"
 	" SAVECONFIG"
-	" SAVEASCONFIG"
+	" SAVEASCONFIG <file>"
 	" SAVEDEFAULTCONFIG"
 	" HELP"
 	;

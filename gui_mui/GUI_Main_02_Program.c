@@ -147,6 +147,13 @@ U32 val;
 Object *GUI_Main_02_Program_Page( struct Config *cfg )
 {
 Object *o;
+S32 arexx_dis;
+
+	#ifdef HAVE_AREXX
+	arexx_dis = FALSE;
+	#else
+	arexx_dis = TRUE;
+	#endif // HAVE_AREXX
 
 	o = MUI_NewObject( MUIC_Group,
 
@@ -171,7 +178,7 @@ Object *o;
 			End,
 
 			MUIA_Group_Child,	ProgCheck( "AutoStart",			cfg->AutoStart,					GID_Prog_AutoStart,		FALSE,	& prog_AutoStart ),
-			MUIA_Group_Child,	ProgCheck( "Disable ARexx",		cfg->cfg_Program_DisableARexx,	GID_Prog_DisARexx,		TRUE,	& prog_DisARexx ),
+			MUIA_Group_Child,	ProgCheck( "Disable ARexx",		cfg->cfg_Program_DisableARexx,	GID_Prog_DisARexx,		arexx_dis,	& prog_DisARexx ),
 			MUIA_Group_Child,	ProgCheck( "Disable CxBroker",	cfg->cfg_Program_DisableCxBroker,GID_Prog_DisCxBroker,	TRUE,	& prog_DisCxBroker ),
 			MUIA_Group_Child,	ProgCheck( "Disable GUI",		cfg->cfg_Program_DisableGUI,	GID_Prog_DisGUI,		FALSE,	& prog_DisGUI ),
 

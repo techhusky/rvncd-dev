@@ -37,7 +37,7 @@ GFX			?= P96
 GUI			?= MUI
 
 # Options
-AREXX		?= 0
+AREXX		?= 1
 CX			?= 0
 ZLIB		?= 1
 
@@ -124,6 +124,8 @@ ifeq ($(SYS),AOS3)
   CFLAGS	+= -I$(OS4SDK)/Include/include_h
 
   LIBS		+= -lamiga
+
+  SRCS		+= sys_aos3/rVNCd_ARexx.c
 
   TARGET	:= $(TARGET)_aos3
 
@@ -358,17 +360,27 @@ endif
 ###########################################################################
 # - Extra Options
 
-ifneq ($(GUI), MUI)
-# MUI have ARexx+Cx build in
-
+# ARexx is supported on AOS3 for all GUIs.
+# On AOS4 MUI builds the app level ARexx is not supported,
+# MUI have ARexx+Cx build in instead.
 ifeq ($(AREXX),1)
-  ifeq ($(SYS),AOS4)
+  ifeq ($(SYS),AOS3)
     $(info Enabling ARexx Support)
     CFLAGS += -DHAVE_AREXX
+  else ifeq ($(SYS),AOS4)
+    ifneq ($(GUI),MUI)
+      $(info Enabling ARexx Support)
+      CFLAGS += -DHAVE_AREXX
+    else
+      $(info ARexx support is not available for AmigaOS4 MUI builds, disabling)
+    endif
   else
-    $(info ARexx support is only implemented for AmigaOS4, disabling)
+    $(info ARexx support is only implemented for AmigaOS3/4, disabling)
   endif
 endif
+
+ifneq ($(GUI), MUI)
+# MUI have CxBroker build in
 
 ifeq ($(CX),1)
   $(info Enabling CxBroker Support)

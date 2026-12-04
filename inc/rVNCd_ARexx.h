@@ -13,14 +13,17 @@
 
 // --
 
+#ifdef _AOS4_
 #include <proto/arexx.h>
 #include <classes/arexx.h>
+#endif // _AOS4_
 
 // --
 
 S32		ARexx_Init(		struct Config *cfg );
 void	ARexx_Free(		struct Config *cfg );
 void	ARexx_Handle(	struct Config *cfg );
+void	ARexx_Sync(		struct Config *cfg );
 
 // --
 
