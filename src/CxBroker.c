@@ -51,7 +51,7 @@ S32 retval;
 
 	// --
 
-	CxBase = OpenLibrary( "commodities.library", 53 );
+	CxBase = OpenLibrary( "commodities.library", 40 );
 	ICommodities = (PTR) GetInterface( CxBase, "main", 1, NULL );
 
   	// ICommodities is not needed to run
@@ -59,7 +59,7 @@ S32 retval;
 	if ( ! ICommodities )
 	{
 		// We can run without the Broker
-		Log_PrintF( cfg, LOGTYPE_Warning, "Error opening commodities library (v53), Disabling CxBroker" );
+		Log_PrintF( cfg, LOGTYPE_Warning, "Error opening commodities library, Disabling CxBroker" );
 		cfg->cfg_Program_DisableCxBroker = TRUE;
 		retval = TRUE;
 		goto bailout;

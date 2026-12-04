@@ -229,10 +229,13 @@ static struct NewMenu MenuStr[]=
 
 // --
 
-S32 GUIFunc_Init( struct Config *cfg UNUSED )
+S32 GUIFunc_Init( struct Config *cfg )
 {
 UBYTE iconbuf[256];
 S32 retval;
+#ifdef HAVE_CXBROKER
+S32 cxok = FALSE;
+#endif // HAVE_CXBROKER
 
 	retval = FALSE;
 
@@ -313,6 +316,15 @@ S32 retval;
 
 	// --
 
+	#ifdef HAVE_CXBROKER
+	if ( ! cfg->cfg_Program_DisableCxBroker )
+	{
+		cxok = MUIGUI_CxBroker_Init( cfg );
+	}
+	#endif // HAVE_CXBROKER
+
+	// --
+
 	App = NewObject( AppClass->mcc_Class, NULL,
 		MUIA_Application_Author,		"Rene W. Olsen",
 		MUIA_Application_Base,			"rVNCd",
@@ -322,6 +334,10 @@ S32 retval;
 		MUIA_Application_Version,		& VERSTAG[1],
 		MUIA_Application_Menustrip,		MUI_MakeObject( MUIO_MenustripNM, MenuStr, 0 ),
 		( ProgramIcon ) ? MUIA_Application_DiskObject : TAG_IGNORE,	ProgramIcon,
+		#ifdef HAVE_CXBROKER
+		MUIA_Application_UseCommodities,	! cfg->cfg_Program_DisableCxBroker,
+		( cxok ) ? MUIA_Application_BrokerHook : TAG_IGNORE,	& BrokerHook,
+		#endif // HAVE_CXBROKER
 		TAG_END
 	);
 
@@ -367,6 +383,10 @@ void GUIFunc_Free( struct Config *cfg UNUSED )
 		MUI_DisposeObject( App );
 		App = NULL;
 	}
+
+	#ifdef HAVE_CXBROKER
+	MUIGUI_CxBroker_Free( cfg );
+	#endif // HAVE_CXBROKER
 
 	AppClass_Free( cfg );
 
@@ -567,6 +587,10 @@ U32 id;
 		}
 	}
 	while( id );
+
+	#ifdef HAVE_CXBROKER
+	MUIGUI_CxBroker_Handle( cfg );
+	#endif // HAVE_CXBROKER
 
 bailout:
 

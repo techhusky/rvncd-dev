@@ -38,7 +38,7 @@ GUI			?= MUI
 
 # Options
 AREXX		?= 1
-CX			?= 0
+CX			?= 1
 ZLIB		?= 1
 
 # Optional SDK locations
@@ -379,15 +379,15 @@ ifeq ($(AREXX),1)
   endif
 endif
 
-ifneq ($(GUI), MUI)
-# MUI have CxBroker build in
-
 ifeq ($(CX),1)
   $(info Enabling CxBroker Support)
   CFLAGS	+= -DHAVE_CXBROKER
-  SRCS		+= src/CxBroker.c
-endif
-
+  ifeq ($(GUI), MUI)
+    # MUI have CxBroker build in, hook it up to our windows
+    SRCS		+= gui_mui/GUI_CxBroker.c
+  else
+    SRCS		+= src/CxBroker.c
+  endif
 endif
 
 ifeq ($(ZLIB),1)

@@ -257,6 +257,13 @@ void			MUIGUI_KeyLoggerRefresh(		struct Config *cfg, struct CommandKey *msg );
 void			MUIGUI_SessionRefresh(			struct Config *cfg, struct CommandSession *msg );
 void			MUIGUI_PixelRefresh(			struct Config *cfg, struct CommandPxlFmt *msg );
 S32				MUIGUI_WinsID(					struct Config *cfg, U32 id );
+
+#ifdef HAVE_CXBROKER
+extern struct Hook	BrokerHook;
+S32				MUIGUI_CxBroker_Init(			struct Config *cfg );
+void			MUIGUI_CxBroker_Free(			struct Config *cfg );
+void			MUIGUI_CxBroker_Handle(		struct Config *cfg );
+#endif // HAVE_CXBROKER
 //void			MUIGUI_HandleMainWindow(		struct Config *cfg );
 //void			myGUI_Main_SessionMessage(		struct Config *cfg, struct CommandSession *msg );
 
