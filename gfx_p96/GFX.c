@@ -24,6 +24,15 @@ S32 retval;
 
 	retval = FALSE;
 
+	#ifdef GFX_NATIVE
+
+	// Native chipset screens : no RTG library needed.
+	// P96Base stays NULL, all screens take the CLUT path.
+
+	retval = TRUE;
+
+	#else
+
 	P96Base = (PTR) OpenLibrary( "Picasso96API.library", 0 );
 
 	if ( ! P96Base )
@@ -47,6 +56,7 @@ S32 retval;
 	retval = TRUE;
 
 bailout:
+	#endif
 
 	return( retval );
 }

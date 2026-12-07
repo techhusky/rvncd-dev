@@ -15,7 +15,7 @@
 #  SYS - 'AOS3' 'AOS4'			-- Target System
 #
 #  GFX = CGFX/P96 (AOS3/AOS4), GFX54 (AOS4 only)
-#  GFX - 'CGFX' 'P96' 'GFX54'	-- Graphics System (for Screen Capture)
+#  GFX - 'CGFX' 'P96' 'GFX54' 'NATIVE'	-- Graphics System (for Screen Capture)
 #
 #  GUI = None (No gui), Reaction (RA AOS4 only)
 #  GUI - 'NONE' 'RA' 'MUI'		-- Program GUI
@@ -59,8 +59,13 @@ CFLAGS		+= -Iinc
 #CFLAGS		+= -DDEBUG
 #CFLAGS		+= -gstabs
 #CFLAGS		+= -DSHOW_WORK_TILE
-CFLAGS		+= -cpu=68020
-CFLAGS		+= -fpu=68881
+
+# Target CPU/FPU - override for accelerated machines, e.g. make CPU=68040 FPU=68040
+CPU			?= 68020
+FPU			?= 68881
+
+CFLAGS		+= -cpu=$(CPU)
+CFLAGS		+= -fpu=$(FPU)
 
 # Linker Flags
 LDFLAGS		:=
@@ -236,6 +241,25 @@ else ifeq ($(GFX),P96)
 
 ###########################################################################
 # Set Graphic System
+# -- Native chipset graphics
+
+else ifeq ($(GFX),NATIVE)
+
+  $(info Using native chipset graphics)
+
+  CFLAGS	+= -DHAVE_P96
+  CFLAGS	+= -DGFX_NATIVE
+  CFLAGS	+= -I$(P96SDK)/Include
+  CFLAGS	+= -Igfx_p96
+
+  TARGET	:= $(TARGET)_native
+
+  OBJDIR	:= $(OBJDIR)_native
+
+  SRCDIRS	+= gfx_p96
+
+###########################################################################
+# Set Graphic System
 # -- Graphics library v54 
 
 else ifeq ($(GFX),GFX54)
@@ -257,7 +281,7 @@ else ifeq ($(GFX),GFX54)
 
 else
 
-  $(error Unknown Graphics system type: $(GFX). Please set SYS to 'CGFX', 'P96' or 'GFX54')
+  $(error Unknown Graphics system type: $(GFX). Please set GFX to 'CGFX', 'P96', 'GFX54' or 'NATIVE')
 
 endif
 

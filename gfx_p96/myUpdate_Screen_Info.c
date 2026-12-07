@@ -104,6 +104,8 @@ void myUpdate_Screen_Info( struct Config *cfg, struct Screen *scr )
 
 	// P96 : is this an RTG managed bitmap ?
 
+	#ifndef GFX_NATIVE
+
 	if ( p96GetBitMapAttr( scr->RastPort.BitMap, P96BMA_ISP96 ))
 	{
 		// GFX v39
@@ -138,6 +140,7 @@ void myUpdate_Screen_Info( struct Config *cfg, struct Screen *scr )
 		}
 	}
 	else
+#endif // GFX_NATIVE
 	{
 		// Native chipset screen : indexed pens read via graphics.library.
 		// No usable ModeID -> forces Page view mode in mySetScreen().
