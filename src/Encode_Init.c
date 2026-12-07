@@ -40,6 +40,24 @@ S32 y;
 		Log_PrintF( cfg, LOGTYPE_Error, "Unsupported Bits width (%ld)", msg->pm_BitsPerPixel );
 		goto bailout;
 	}
+
+	// -- Indexed client on a CLUT screen : send pen indices (1 byte/px)
+
+	if (( msg->pm_BitsPerPixel == 8 ) && ( ! msg->pm_TrueColor )
+	&&   ( cfg->GfxRead_Screen_Format == VNCPix_CLUT ))
+	{
+		cfg->GfxRead_Encode_FuncName = "CLUT8";
+		cfg->GfxRead_Encode_Format = VNCPix_CLUT;
+		cfg->GfxRead_Encode_Format2 = 0;
+		cfg->GfxRead_Encode_FormatSize = 1;
+		cfg->GfxRead_Encode_RenderTile = TileRender_Copy;
+		cfg->GfxRead_Encode_RedShift = 0;
+		cfg->GfxRead_Encode_GreenShift = 0;
+		cfg->GfxRead_Encode_BlueShift = 0;
+		cfg->NetSend_ColourMap = TRUE;
+
+		return;
+	}
 	else if ( msg->pm_BitsPerPixel <= 8 )
 	{
 		cfg->GfxRead_Encode_RenderTile = TileRender_Generic_8;

@@ -371,6 +371,7 @@ struct Config
 	struct SocketIFace *	NetSend_ISocket;
 	S32						NetSend_ScreenCurrentTile;
 	U8						NetSend_DesktopSize;					// Client supports DesktopSize (-223)
+	U8						NetSend_ColourMap;					// Client needs SetColourMapEntries
 	S32						NetSend_FBWidth;					// Framebuffer size last sent
 	S32						NetSend_FBHeight;
 	S32						NetSend_ClientProtocol;

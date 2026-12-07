@@ -77,6 +77,95 @@ U16 h;
 
 // --
 
+// Send SetColourMapEntries for indexed (<=8bpp) pixel formats.
+// Pen indices go on the wire as pixel values; the client maps them
+// through this colourmap. Sent without flushing the tile buffer so it
+// lands on the wire ahead of any pending new-format updates.
+
+static void mySend_ColourMap( struct Config *cfg )
+{
+U8 *buf;
+U8 *p;
+struct Screen *scr;
+struct ColorMap *cm;
+U32 *tab;
+U32 n;
+U32 i;
+
+	cfg->NetSend_ColourMap = FALSE;
+
+	ObtainSemaphore( & cfg->GfxRead_Screen_Sema );
+
+	scr = cfg->GfxRead_Screen_Adr;
+	cm = scr ? scr->ViewPort.ColorMap : NULL;
+
+	ReleaseSemaphore( & cfg->GfxRead_Screen_Sema );
+
+	if ( ! cm )
+	{
+		return;
+	}
+
+	buf = mem_Alloc( 4 + 256 * 6 );
+
+	if ( ! buf )
+	{
+		Log_PrintF( cfg, LOGTYPE_Error, "SetColourMapEntries alloc failed" );
+		return;
+	}
+
+	p = buf;
+
+	*p++ = 1;		// SetColourMapEntries
+	*p++ = 0;		// pad
+	*p++ = 0;		// first colour = 0
+	*p++ = 0;
+	*p++ = 1;		// 256 colours
+	*p++ = 0;
+
+	tab = cfg->GfxRead_PaletteTab;
+
+	n = cm->Count;
+
+	if ( n > 256 )
+	{
+		n = 256;
+	}
+
+	GetRGB32( cm, 0, n, tab );
+
+	for( i=0 ; i<256 ; i++ )
+	{
+		U32 r = 0;
+		U32 g = 0;
+		U32 b = 0;
+
+		if ( i < n )
+		{
+			r = ( tab[i*3+0] >> 24 ) & 0xff;
+			g = ( tab[i*3+1] >> 24 ) & 0xff;
+			b = ( tab[i*3+2] >> 24 ) & 0xff;
+		}
+
+		// 8 -> 16 bit
+		*p++ = r;
+		*p++ = r;
+		*p++ = g;
+		*p++ = g;
+		*p++ = b;
+		*p++ = b;
+	}
+
+	if ( Func_NetSend( cfg, buf, 4 + 256 * 6 ) > 0 )
+	{
+		Log_PrintF( cfg, LOGTYPE_Info, "Sent colourmap to client" );
+	}
+
+	mem_Free( buf );
+}
+
+// --
+
 static void myProcess_Main( struct Config *cfg )
 {
 struct UpdateNode *un;
@@ -282,6 +371,13 @@ U32 mask;
 			mySend_DesktopSize( cfg );
 		}
 
+		// -- Client needs palette for indexed pixel format
+
+		if ( cfg->NetSend_ColourMap )
+		{
+			mySend_ColourMap( cfg );
+		}
+
 		// -- Captured screen was closed : drop the client
 
 		if ( cfg->NetSend_ScreenLost )
@@ -363,6 +459,7 @@ S32 cnt;
 	cfg->NetSend_ClipBoardSignalNr = -1;
 	cfg->NetSend_ScreenLost = FALSE;
 	cfg->NetSend_DesktopSize = FALSE;
+	cfg->NetSend_ColourMap = FALSE;
 	cfg->NetSend_FBWidth = 0;
 	cfg->NetSend_FBHeight = 0;
 	cfg->GfxRead_Screen_SupportChange = FALSE;

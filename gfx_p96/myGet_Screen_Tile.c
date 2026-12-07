@@ -90,6 +90,54 @@ S32 ts;
 
 	if ( cfg->GfxRead_Screen_Format == VNCPix_CLUT )
 	{
+		// Indexed (8bpp) clients get pen indices directly, no palette needed
+		if ( cfg->GfxRead_Encode_Format == VNCPix_CLUT )
+		{
+			U8 *dst8;
+
+			// ReadPixelArray8() returns pen values for both native
+			// planar bitmaps and P96 chunky CLUT bitmaps, at any depth.
+			// Rows are padded to RASSIZE( W, 1 ) bytes.
+
+			struct RastPort *trp = cfg->GfxRead_TempRP;
+			U8 *pens = cfg->GfxRead_PenBuffer;
+			U32 W = ti[tilenr].W;
+			U32 H = ti[tilenr].H;
+			U32 stride;
+			U32 x;
+			U32 y;
+
+			if ( trp && pens )
+			{
+				ReadPixelArray8(
+					& scr->RastPort,		// rp
+					(UWORD) sx,			// xstart
+					(UWORD) sy,			// ystart
+					(UWORD) ( sx + W - 1 ),	// xstop
+					(UWORD) ( sy + H - 1 ),	// ystop
+					pens,				// array
+					trp					// temprp
+				);
+
+				// Rows are padded to a multiple of 16 bytes
+				stride = ( W + 15 ) & ~15;
+				dst8 = (PTR) buf1;
+
+				for( y=0 ; y<ts ; y++ )
+				{
+					for( x=0 ; x<ts ; x++ )
+					{
+						dst8[y*ts+x] = ( ( x<W ) && ( y<H ) ) ? pens[y*stride+x] : 0;
+					}
+				}
+			}
+			else
+			{
+				memset( buf1, 0, size );
+			}
+		}
+		else
+		{
 		U32 *pal;
 		U32 *dst;
 
@@ -139,6 +187,7 @@ S32 ts;
 			{
 				memset( buf1, 0, size );
 			}
+		}
 		}
 	}
 	else
