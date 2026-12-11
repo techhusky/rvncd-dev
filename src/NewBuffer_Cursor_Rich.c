@@ -108,7 +108,7 @@ S32 bw;
 //	cfg->SessionStatus.si_Pixels_Send += pw*ph;
 
 	cfg->SessionStatus.si_Tiles_Total++;
-	cfg->SessionStatus.si_Tiles_Rich++;
+	cfg->SessionStatus.si_Tiles[ENCODE_RichCursor]++;
 
 	stat = US_Okay;			// No wait
 

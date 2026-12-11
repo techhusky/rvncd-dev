@@ -41,8 +41,8 @@ S32 y;
 
 	tilenr = -1U;
 
-	x = ( pos2 & 0x0000ffff ) >>  0;
-	y = ( pos2 & 0xffff0000 ) >> 16;
+	x = (S16)pos2;
+	y = (S16)(pos2 >> 16);
 
 	mx = ( x > 0 ) ? x : 0 ;
 	my = ( y > 0 ) ? y : 0 ;
@@ -50,6 +50,8 @@ S32 y;
 	mh = ( y > 0 ) ? cfg->cfg_PointerHeight : cfg->cfg_PointerHeight + y ;
 
 	ts = cfg->GfxRead_Screen_TileSize;
+	if (!cfg->GfxRead_Screen_TileArrayBuffer || !ts)
+		return tilenr;
 
 	my2 = ( my / ts ) * ts;
 
@@ -62,7 +64,7 @@ S32 y;
 			break;
 		}
 
-		if ( posy >= cfg->GfxRead_Screen_PageHeight )
+		if ( posy / ts >= cfg->GfxRead_Screen_TileHeight )
 		{
 			break;
 		}
@@ -78,7 +80,7 @@ S32 y;
 				break;
 			}
 
-			if ( posx >= cfg->GfxRead_Screen_PageWidth )
+			if ( posx / ts >= cfg->GfxRead_Screen_TileWidth )
 			{
 				break;
 			}
@@ -100,7 +102,7 @@ U32 myMarkDirtyXY( struct Config *cfg, S32 x, S32 y )
 {
 U32 tilenr;
 
-	tilenr = myMarkDirty( cfg, (( y & 0xffff ) << 16 ) | ( x & 0xffff ));
+	tilenr = myMarkDirty(cfg, ((U32)(U16)y << 16) | (U16)x);
 
 	return( tilenr );
 }
@@ -151,9 +153,10 @@ S32 v2;
 
 	// -- Handle Mouse Position
 
-	pos = (( mm->mm_Y << 16 ) | ( mm->mm_X ));
+	pos = ((U32)(U16)mm->mm_Y << 16) | (U16)mm->mm_X;
 
-	if ( cfg->NetRead_OldMousePos != pos )
+	ObtainSemaphore( & cfg->GfxRead_Screen_Sema );
+	if ( cfg->GfxRead_Screen_Adr && cfg->NetRead_OldMousePos != pos )
 	{
 		cfg->cfg_CurMouseX = mm->mm_X;
 		cfg->cfg_CurMouseY = mm->mm_Y;
@@ -202,10 +205,11 @@ S32 v2;
 		// -- Set new Pos
 		cfg->NetRead_OldMousePos = pos;
 	}
+	ReleaseSemaphore( & cfg->GfxRead_Screen_Sema );
 
 	// -- Handle Mouse Buttons
 
-	if ( cfg->NetRead_OldMouseButtons != ( mm->mm_Buttons & 31 ))
+	if ( cfg->NetRead_OldMouseButtons != ( mm->mm_Buttons & 127 ))
 	{
 		//  1 = Left
 		//  2 = Middle
@@ -312,13 +316,15 @@ S32 v2;
 		// -- Scroll Wheel
 
 		#ifdef _AOS4_
-		if ( mm->mm_Buttons & ( 8 | 16 ))
+		if ((mm->mm_Buttons & ~cfg->NetRead_OldMouseButtons) & (8 | 16 | 32 | 64))
 		{
 			memset( & Event, 0, sizeof( Event ));
 
 			Event.ie_Class			= IECLASS_MOUSEWHEEL;
 			Event.ie_Qualifier		= cfg->NetRead_Qualifier;
-			Event.ie_Y				= ( mm->mm_Buttons & 8 ) ? -1 : 1 ;
+			U8 wheel = mm->mm_Buttons & ~cfg->NetRead_OldMouseButtons;
+			Event.ie_Y = (wheel & 16 ? 1 : 0) - (wheel & 8 ? 1 : 0);
+			Event.ie_X = (wheel & 64 ? 1 : 0) - (wheel & 32 ? 1 : 0);
 
 			IOReq->io_Command		= IND_WRITEEVENT;
 			IOReq->io_Data			= & Event;
@@ -329,7 +335,7 @@ S32 v2;
 		}
 		#endif
 
-		cfg->NetRead_OldMouseButtons = ( mm->mm_Buttons & 31 );
+		cfg->NetRead_OldMouseButtons = ( mm->mm_Buttons & 127 );
 	}
 
 	error = FALSE;

@@ -12,6 +12,7 @@
 
 static Object *prot_33;
 static Object *prot_37;
+static Object *prot_38;
 
 // --
 
@@ -68,6 +69,13 @@ U32 val;
 			break;
 		}
 
+		case GID_Prot_38:
+		{
+			get( prot_38, MUIA_Selected, & val );
+			cfg->cfg_Disk_Settings.Protocol38 = ( val ) ? 1 : 0;
+			break;
+		}
+
 		default:
 		{
 			ret = FALSE;
@@ -92,12 +100,10 @@ Object *o;
 
 			MUIA_Group_Child,	ProtCheck( "Protocol v3.3", cfg->cfg_Disk_Settings.Protocol33, GID_Prot_33, & prot_33 ),
 			MUIA_Group_Child,	ProtCheck( "Protocol v3.7", cfg->cfg_Disk_Settings.Protocol37, GID_Prot_37, & prot_37 ),
+			MUIA_Group_Child,	ProtCheck( "Protocol v3.8", cfg->cfg_Disk_Settings.Protocol38, GID_Prot_38, & prot_38 ),
 
 			MUIA_Group_Child,	MUI_NewObject( MUIC_Rectangle,
 			End,
-		End,
-
-		MUIA_Group_Child,	MUI_NewObject( MUIC_Rectangle,
 		End,
 
 	End;

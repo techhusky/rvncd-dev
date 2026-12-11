@@ -35,6 +35,7 @@ S32 rc;
 	// --
 
 	error = TRUE;
+	enc = NULL;
 
 	buf = cfg->NetRead_ReadBuffer;
 
@@ -74,11 +75,6 @@ S32 rc;
 			goto bailout;
 		}
 	}
-	else
-	{
-		enc = NULL;
-	}
-
 	// --
 
 	ObtainSemaphore( & cfg->Server_UpdateSema );
@@ -102,15 +98,18 @@ S32 rc;
 		un->un_Buffer = enc;
 		memcpy( & un->un_Data.encoding, buf, sizeof( struct EncodingMessage ));
 		List_AddTail( & cfg->Server_UpdateList, & un->un_Node );
+		enc = NULL;
+		error = FALSE;
 	}
 
 	ReleaseSemaphore( & cfg->Server_UpdateSema );
 
-	// --
-
-	error = FALSE;
-
 bailout:
+
+	if ( enc )
+	{
+		mem_Free( enc );
+	}
 
 	return( error );
 }

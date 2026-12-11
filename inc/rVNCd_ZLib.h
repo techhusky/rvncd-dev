@@ -17,6 +17,14 @@
 
 // --
 
+#ifdef _AOS4_
+#define ZLIB_READY	( IZ != NULL )
+#else
+#define ZLIB_READY	( ZBase != NULL )
+#endif
+
+// --
+
 S32		ZLib_Init(		struct Config *cfg );
 void	ZLib_Free(		struct Config *cfg );
 void	ZLib_Cleanup(	struct Config *cfg );

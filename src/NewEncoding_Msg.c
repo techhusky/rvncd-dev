@@ -7,6 +7,9 @@
 // --
 
 #include "rVNCd.h"
+#ifdef _AOS4_
+#include "RFB_Media.h"
+#endif
 
 // --
 
@@ -66,7 +69,39 @@ U32 cur;
 		SHELLBUF_PRINTF( "Client Supported Encodings\n\n" );
 	}
 
+#ifdef _AOS4_
+	cfg->cfg_MediaRequested = 0;
+#endif
 	cfg->cfg_LastRect = FALSE;
+	cfg->cfg_DesktopSize = FALSE;
+	cfg->cfg_ExtendedDesktopSize = FALSE;
+	cfg->NetSend_CopyLength = 0;
+	#ifdef HAVE_ZLIB
+	cfg->cfg_TightJPEGQuality = 0;
+	S32 extendedClipboard = FALSE;
+	#endif
+	cfg->cfg_TightNoZlib = FALSE;
+	cfg->cfg_TightCompressionLevel = -1; // zlib default
+
+	// Discover extensions before evaluating the client's encoding order.
+	for( cnt=0 ; cnt<un->un_Data.encoding.em_Encodings ; cnt++ )
+	{
+		S32 requested = (S32)enc[cnt];
+		#ifdef HAVE_ZLIB
+		if ( enc[cnt] == RFB_EXT_CLIPBOARD )
+		{
+			extendedClipboard = TRUE;
+		}
+		#endif
+		if ( requested == RFB_TightNoZlib )
+		{
+			cfg->cfg_TightNoZlib = TRUE;
+		}
+		else if ( requested >= -256 && requested <= -247 )
+		{
+			cfg->cfg_TightCompressionLevel = requested + 256;
+		}
+	}
 
 	for( cnt=0 ; cnt<un->un_Data.encoding.em_Encodings ; cnt++ )
 	{
@@ -87,7 +122,9 @@ U32 cur;
 			else if ( enc[cnt] == 4 )			{ DO_PRT( " - CoRRE" ); }
 			else if ( enc[cnt] == 5 )			{ DO_PRT( " - Hextile" ); }
 			else if ( enc[cnt] == 6 )			{ DO_PRT( " - ZLib" ); }
-			else if ( enc[cnt] == 7 )			{ DO_PRT( " - Tight" ); }
+			else if ( enc[cnt] == RFB_Tight )			{ DO_PRT( " - Tight" ); }
+			else if ( (S32)enc[cnt] == RFB_TightPNG )		{ DO_PRT( " - Tight PNG" ); }
+			else if ( (S32)enc[cnt] == RFB_TightNoZlib )	{ DO_PRT( " - Tight Without Zlib" ); }
 			else if ( enc[cnt] == 8 )			{ DO_PRT( " - ZlibHex" ); }
 			else if ( enc[cnt] == 9 )			{ DO_PRT( " - Ultra" ); }
 			else if ( enc[cnt] == 10 )			{ DO_PRT( " - Ultra2" ); }
@@ -111,6 +148,20 @@ U32 cur;
 			DO_PRT( "\n" );
 		}
 
+#ifdef _AOS4_
+		if (enc[cnt] == (U32)RVNC_MEDIA_RELIABLE_ENCODING) {
+			cfg->cfg_MediaRequested |= 4;
+			continue;
+		}
+		if (enc[cnt] == (U32)RVNC_MEDIA_AUDIO_STATE_ENCODING) {
+			cfg->cfg_MediaRequested |= 2;
+			continue;
+		}
+		if (enc[cnt] == (U32)RVNC_MEDIA_ENCODING) {
+			cfg->cfg_MediaRequested |= 1;
+			continue;
+		}
+#endif
 		if ( enc[cnt] == 0 ) // Raw
 		{
 			cfg->NetSend_Encodings1[ENCODE_Raw] = TRUE;
@@ -120,17 +171,62 @@ U32 cur;
 			continue;
 		}
 
-		if ( enc[cnt] == 2 ) // RRE
+		if (enc[cnt] == 1 && cfg->cfg_Active_Settings.CopyRect) // CopyRect
 		{
-			cfg->NetSend_Encodings1[ENCODE_RRE] = TRUE;
-			cfg->NetSend_Encodings2[ENCODE_RRE].Pos = cnt;
-			cfg->NetSend_Encodings2[ENCODE_RRE].Enabled = TRUE;
-			cfg->NetSend_Encodings2[ENCODE_RRE].EncType = ( enc[cnt] & 0x80000000 ) ? FALSE : TRUE;
+			cfg->NetSend_Encodings1[ENCODE_CopyRect] = TRUE;
 			continue;
 		}
 
+		if ( ( enc[cnt] == 2 || enc[cnt] == 4 ) && cfg->cfg_Active_Settings.RRE )
+		{
+			enum VNCEncoding type = enc[cnt] == 2 ? ENCODE_RRE : ENCODE_CoRRE;
+			cfg->NetSend_Encodings1[type] = TRUE;
+			cfg->NetSend_Encodings2[type].Pos = cnt;
+			cfg->NetSend_Encodings2[type].Enabled = TRUE;
+			cfg->NetSend_Encodings2[type].EncType = TRUE;
+			continue;
+		}
+
+		if ((enc[cnt] == 5 && cfg->cfg_Active_Settings.Hextile) ||
+		    (enc[cnt] == 15 && cfg->cfg_Active_Settings.TRLE)
 		#ifdef HAVE_ZLIB
-		if ( enc[cnt] == 6 ) // ZLib
+		||  (( enc[cnt] == 16 ) && ( cfg->cfg_ServerZRLEAvailable ) && cfg->cfg_Active_Settings.ZRLE)
+		#endif
+		)
+		{
+			enum VNCEncoding type = ( enc[cnt] == 5 ) ? ENCODE_Hextile :
+				(( enc[cnt] == 15 ) ? ENCODE_TRLE : ENCODE_ZRLE );
+			cfg->NetSend_Encodings1[type] = TRUE;
+			cfg->NetSend_Encodings2[type].Pos = cnt;
+			cfg->NetSend_Encodings2[type].Enabled = TRUE;
+			cfg->NetSend_Encodings2[type].EncType = TRUE;
+			continue;
+		}
+
+		if ( cfg->cfg_Active_Settings.Tight &&
+			(( enc[cnt] == RFB_Tight && ( cfg->cfg_ServerTightAvailable || cfg->cfg_TightNoZlib ))
+			#ifdef HAVE_ZLIB
+			|| ( (S32)enc[cnt] == RFB_TightPNG && ZLIB_READY )
+			#endif
+			))
+		{
+			enum VNCEncoding type = enc[cnt] == RFB_Tight ? ENCODE_Tight : ENCODE_TightPNG;
+			cfg->NetSend_Encodings1[type] = TRUE;
+			cfg->NetSend_Encodings2[type].Pos = cnt;
+			cfg->NetSend_Encodings2[type].Enabled = TRUE;
+			cfg->NetSend_Encodings2[type].EncType = TRUE;
+			continue;
+		}
+		#ifdef HAVE_ZLIB
+		#ifdef HAVE_JPEG
+		if (cfg->cfg_Active_Settings.TightJPEG && RFBJPEGAvailable() &&
+		    (S32)enc[cnt] >= -32 && (S32)enc[cnt] <= -23)
+		{
+			cfg->cfg_TightJPEGQuality = 10 + ((S32)enc[cnt] + 32) * 10;
+			continue;
+		}
+		#endif
+		if (( enc[cnt] == 6 ) && ( cfg->cfg_ServerZLibAvailable )) // ZLib
 		{
 			cfg->NetSend_Encodings1[ENCODE_ZLib] = TRUE;
 			cfg->NetSend_Encodings2[ENCODE_ZLib].Pos = cnt;
@@ -150,13 +246,20 @@ U32 cur;
 			continue;
 		}
 
-		if ( enc[cnt] == 0xFFFFFF21 ) // DesktopSize
+		if (enc[cnt] == 0xFFFFFF21 && cfg->cfg_Active_Settings.DesktopSize) // DesktopSize
 		{
-			cfg->NetSend_DesktopSize = TRUE;
+			cfg->cfg_DesktopSize = TRUE;
 			continue;
 		}
 
-		if ( enc[cnt] == 0xFFFFFF20 ) // Last Rect
+		if ( enc[cnt] == RFB_EXT_DESKTOP_SIZE && cfg->cfg_Active_Settings.DesktopSize )
+		{
+			cfg->cfg_ExtendedDesktopSize = TRUE;
+			cfg->cfg_DesktopSize = TRUE;
+			continue;
+		}
+
+		if (enc[cnt] == 0xFFFFFF20 && cfg->cfg_Active_Settings.LastRect) // Last Rect
 		{
 			cfg->cfg_LastRect = TRUE;
 			continue;
@@ -167,6 +270,10 @@ U32 cur;
 	{
 		SHELLBUF_PRINTF( "\n" );
 	}
+
+	ObtainSemaphore( & cfg->GfxRead_Screen_Sema );
+	cfg->GfxRead_Screen_SupportChange = cfg->cfg_DesktopSize;
+	ReleaseSemaphore( & cfg->GfxRead_Screen_Sema );
 
 	// Raw must always be valid
 	if ( ! cfg->NetSend_Encodings1[ENCODE_Raw] )
@@ -231,6 +338,12 @@ U32 cur;
 	// --
 
 	stat = US_Okay;			// No wait
+	#ifdef HAVE_ZLIB
+	if ( Send_ClipboardCaps( cfg, extendedClipboard ))
+	{
+		stat = US_Error;
+	}
+	#endif
 
 	return( stat );
 }

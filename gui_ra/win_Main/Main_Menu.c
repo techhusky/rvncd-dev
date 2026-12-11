@@ -109,6 +109,7 @@ S32 len;
 			goto bailout;
 		}
 
+		Page_Commit_FeaturePaths(cfg);
 		Config_Save( cfg, Filename );
 	}
 
@@ -201,8 +202,7 @@ S32 err;
 			goto bailout;
 		}
 
-		Config_Reset( cfg );
-		err = Config_Read( cfg, Filename, TRUE );
+		err = Config_Reload(cfg, Filename);
 
 		if ( err )
 		{
@@ -322,6 +322,7 @@ S32 retval;
 
 		case MENUID_Save:
 		{
+			Page_Commit_FeaturePaths(cfg);
 			Config_Save( cfg, cfg->cfg_Config_Filename );
 			break;
 		}
@@ -334,6 +335,7 @@ S32 retval;
 
 		case MENUID_SaveDefault:
 		{
+			Page_Commit_FeaturePaths(cfg);
 			Config_Save( cfg, NULL );
 			break;
 		}

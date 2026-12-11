@@ -97,6 +97,26 @@ enum GUI_ID
 
 	GID_Protocol_33_Enable,
 	GID_Protocol_37_Enable,
+	GID_Protocol_38_Enable,
+
+	GID_RequireTLS,
+	GID_AllowReboot,
+	GID_AudioSend,
+	GID_AudioReceive,
+	GID_EncCopyRect,
+	GID_EncHextile,
+	GID_EncTRLE,
+	GID_EncZRLE,
+	GID_EncTight,
+	GID_EncTightJPEG,
+	GID_EncDesktopSize,
+	GID_EncLastRect,
+	GID_ShareDir,
+	GID_ShareBrowse,
+	GID_TLSCert,
+	GID_CertBrowse,
+	GID_TLSKey,
+	GID_KeyBrowse,
 
 	GID_LAST
 };
@@ -153,9 +173,13 @@ Object *Page_Server( struct Config *cfg );
 Object *Page_Stats( struct Config *cfg );
 Object *Page_Log( struct Config *cfg );
 Object *Page_Mouse( struct Config *cfg );
-Object *Page_Protocols( struct Config *cfg );
-Object *Page_Protocols_v33( struct Config *cfg );
-Object *Page_Protocols_v37( struct Config *cfg );
+Object *Server_ProtocolControls( struct Config *cfg );
+Object *Page_Access(struct Config *cfg);
+Object *Page_Media(struct Config *cfg);
+Object *Page_Framebuffer(struct Config *cfg);
+void Page_Handle_Features(struct Config *cfg, S32 id);
+void Page_Commit_FeaturePaths(struct Config *cfg);
+void Page_Refresh_Features(struct Config *cfg);
 Object *Page_IP_List( struct Config *cfg );
 
 void Page_Refresh_Action_Program( struct Config *cfg );
@@ -164,8 +188,6 @@ void Page_Refresh_Action_User( struct Config *cfg );
 void Page_Refresh_Screen( struct Config *cfg );
 void Page_Refresh_Stats( struct Config *cfg );
 void Page_Refresh_Log( struct Config *cfg );
-void Page_Refresh_Protocol_33( struct Config *cfg );
-void Page_Refresh_Protocol_37( struct Config *cfg );
 void Page_Refresh_IP( struct Config *cfg );
 void Page_Refresh_Mouse( struct Config *cfg );
 
@@ -217,8 +239,6 @@ void GUIFunc_Screen_TileSize( struct Config *cfg );
 void GUIFunc_Screen_Delay( struct Config *cfg );
 void GUIFunc_Mouse_Type( struct Config *cfg );
 void GUIFunc_Mouse_Filename( struct Config *cfg );
-void GUIFunc_Protocol_33_Enable( struct Config *cfg );
-void GUIFunc_Protocol_37_Enable( struct Config *cfg );
 void GUIFunc_Actions_Program_Start_Enable( struct Config *cfg );
 void GUIFunc_Actions_Program_Stop_Enable( struct Config *cfg );
 void GUIFunc_Actions_Server_Start_Enable( struct Config *cfg );

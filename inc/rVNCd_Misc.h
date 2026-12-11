@@ -42,7 +42,21 @@ enum VNCEncoding
 	ENCODE_RRE,			// Encoding : 2
 	ENCODE_ZLib,		// Encoding : 6
 	ENCODE_RichCursor,
+	ENCODE_Hextile,
+	ENCODE_TRLE,
+	ENCODE_ZRLE,
+	ENCODE_Tight,
+	ENCODE_CopyRect,
+	ENCODE_TightPNG,
+	ENCODE_CoRRE,
 	ENCODE_LAST
+};
+
+enum
+{
+	RFB_Tight = 7,
+	RFB_TightPNG = -260,
+	RFB_TightNoZlib = -317,
 };
 
 struct myEncNode
@@ -140,6 +154,7 @@ void	PrintProgramHeader(			void );
 void	Func_Blanker_Enable(		struct Config *cfg );
 void	Func_Blanker_Disable(		struct Config *cfg );
 void 	Func_Quit(					struct Config *cfg );
+void	Func_HandleQuit(			struct Config *cfg );
 void 	Func_ForceQuit(				struct Config *cfg );
 S32		Func_GetFileSize(			STR name, S32 *size );
 STR		Func_GetTempFilename(		STR path );
@@ -156,8 +171,23 @@ S32		Func_ScreenSelect(			struct Config *cfg, STR arg );
 S32		Send_Open_Socket(			struct Config *cfg );
 void	Send_Close_Socket(			struct Config *cfg );
 S32		Send_Install_ClipHook(		struct Config *cfg );
+#define RFB_CLIPBOARD_LIMIT (16UL * 1024UL * 1024UL)
+#define RFB_EXT_CLIPBOARD 0xc0a1e5ceUL
+enum ClipboardFlag
+{
+	CLIP_Text = 1,
+	CLIP_Caps = 1UL << 24,
+	CLIP_Request = 1UL << 25,
+	CLIP_Peek = 1UL << 26,
+	CLIP_Notify = 1UL << 27,
+	CLIP_Provide = 1UL << 28,
+};
 void	Send_Remove_ClipHook(		struct Config *cfg );
-void	Send_Handle_ClipBoard(		struct Config *cfg );
+S32		Send_Handle_ClipBoard(		struct Config *cfg, U32 action );
+#ifdef HAVE_ZLIB
+S32		Send_ClipboardCaps(			struct Config *cfg, S32 enabled );
+S32		Send_ClipboardPending(		struct Config *cfg );
+#endif
 S32		Send_Load_Pointer(			struct Config *cfg );
 void	Send_Free_Pointer(			struct Config *cfg );
 
@@ -169,6 +199,8 @@ S32		NewBuffer_LastRect(			struct Config *cfg );
 
 
 enum UpdateStat NewUpdateReq_Msg(				struct Config *cfg, struct UpdateNode *un );
+enum UpdateStat NewDesktopResize_Msg(			struct Config *cfg );
+S32				VNC_SetDesktopSize(				struct Config *cfg );
 U32				NewBuffer_Update_Tile_Count(	struct Config *cfg, struct UpdateNode *un );
 enum UpdateStat NewBuffer_Update_Tile_Check(	struct Config *cfg, struct UpdateNode *un, U32 tilenr, S32 hardcursor, U32 *tilesend );
 S32				NewBuffer_Update_Tile_Fill(		struct Config *cfg, struct UpdateNode *un, U32 tilenr, S32 hardcursor );
@@ -180,15 +212,22 @@ enum UpdateStat NewPixelFmt_Msg(		struct Config *cfg, struct UpdateNode *un );
 void	mySetEncoding_Message(		struct Config *cfg, struct PixelMessage *msg, S32 User );
 void	mySetEncoding_Format(		struct Config *cfg, enum VNCPix Format );
 
+#ifdef HAVE_JPEG
+void RFBJPEGInit( void );
+void RFBJPEGFree( void );
+S32 RFBJPEGAvailable( void );
+S32 RFBEncodeJPEG( const U8 *rgb, U32 width, U32 height, U32 quality, U8 *out, U32 capacity );
+#endif
+S32		myEnc_Tiled( struct Config *cfg, struct UpdateNode *un, U32 tilenr, enum VNCEncoding encoding );
 S32		myEnc_Raw(					struct Config *cfg, struct UpdateNode *un, U32 tilenr );
 S32		myEnc_Raw_8(				struct Config *cfg, struct UpdateNode *un, U32 tilenr );
 S32		myEnc_Raw_16(				struct Config *cfg, struct UpdateNode *un, U32 tilenr );
 S32		myEnc_Raw_32(				struct Config *cfg, struct UpdateNode *un, U32 tilenr );
 
-S32		myEnc_RRE(					struct Config *cfg, struct UpdateNode *un, U32 tilenr );
-S32		myEnc_RRE_8(				struct Config *cfg, struct UpdateNode *un, U32 tilenr );
-S32		myEnc_RRE_16(				struct Config *cfg, struct UpdateNode *un, U32 tilenr );
-S32		myEnc_RRE_32(				struct Config *cfg, struct UpdateNode *un, U32 tilenr );
+S32		myEnc_RRE(					struct Config *cfg, struct UpdateNode *un, U32 tilenr, enum VNCEncoding encoding );
+S32		myEnc_RRE_8(				struct Config *cfg, struct UpdateNode *un, U32 tilenr, enum VNCEncoding encoding );
+S32		myEnc_RRE_16(				struct Config *cfg, struct UpdateNode *un, U32 tilenr, enum VNCEncoding encoding );
+S32		myEnc_RRE_32(				struct Config *cfg, struct UpdateNode *un, U32 tilenr, enum VNCEncoding encoding );
 
 #ifdef HAVE_ZLIB
 S32		myEnc_ZLib(					struct Config *cfg, struct UpdateNode *un, U32 tilenr );

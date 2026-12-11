@@ -36,6 +36,7 @@ enum
 	VNCProtocol_Unknown,
 	VNCProtocol_33,				// Ver 3.3
 	VNCProtocol_37,				// Ver 3.7
+	VNCProtocol_38,				// Ver 3.8
 };
 
 // --
@@ -181,8 +182,14 @@ enum UpdateType
 	UT_PixelMessage,
 	UT_EncodingMsg,
 	UT_Beep,
+	UT_Media,
+	UT_UltraFile,
+	UT_DesktopResize,
 	UT_Last
 };
+
+#define RFB_SET_DESKTOP_SIZE 251
+#define RFB_EXT_DESKTOP_SIZE ((U32)-308)
 
 enum UpdateStat
 {
@@ -212,6 +219,23 @@ struct UpdateNode
 
 // --
 
+#ifdef _AOS4_
+S32 RVNCServerMediaRead(struct Config *cfg);
+int RVNCServerMediaOffer(struct Config *cfg);
+enum UpdateStat RVNCServerMediaHandle(struct Config *cfg, struct UpdateNode *node);
+int RVNCServerMediaPoll(struct Config *cfg);
+void RVNCServerMediaClose(struct Config *cfg);
+
+#define RFB_ULTRA_FILE_TRANSFER 7
+#define RFB_ULTRA_SECURITY 17
+
+void RVNCUltraFileOpen(struct Config *cfg);
+S32 RVNCUltraFileRead(struct Config *cfg);
+enum UpdateStat RVNCUltraFileHandle(struct Config *cfg, struct UpdateNode *node);
+enum UpdateStat RVNCUltraFilePoll(struct Config *cfg);
+void RVNCUltraFileClose(struct Config *cfg);
+#endif
+
 S32				TileRender_Copy(			struct Config *cfg, PTR buf, U32 tilenr );
 S32				TileRender_Generic_8(		struct Config *cfg, PTR buf, U32 tilenr );
 S32				TileRender_Generic_16BE(	struct Config *cfg, PTR buf, U32 tilenr );
@@ -219,8 +243,9 @@ S32				TileRender_Generic_16LE(	struct Config *cfg, PTR buf, U32 tilenr );
 S32				TileRender_Generic_32BE(	struct Config *cfg, PTR buf, U32 tilenr );
 S32				TileRender_Generic_32LE(	struct Config *cfg, PTR buf, U32 tilenr );
 
+S32 VNC_AuthChallenge(struct Config *cfg, U8 *data, U32 length);
 S32				VNC_Authenticate_33(		struct Config *cfg );
-S32				VNC_Authenticate_37(		struct Config *cfg );
+S32				VNC_Authenticate_List(		struct Config *cfg );
 //S32				VNC_BufferUpdate(			struct Config *cfg, S32 xx, S32 yy, S32 ww, S32 hh );
 S32				VNC_ClientInit(				struct Config *cfg );
 S32				VNC_Clipboard(				struct Config *cfg );

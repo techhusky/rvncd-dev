@@ -200,6 +200,7 @@ enum
 	MENU_KEY,
 	MENU_PIX,
 	MENU_SES,
+	MENU_SESSION,
 };
 
 static struct NewMenu MenuStr[]=
@@ -236,6 +237,9 @@ S32 retval;
 #ifdef HAVE_CXBROKER
 S32 cxok = FALSE;
 #endif // HAVE_CXBROKER
+Object *menu;
+Object *quitItem;
+Object *sessionItem;
 
 	retval = FALSE;
 
@@ -325,6 +329,10 @@ S32 cxok = FALSE;
 
 	// --
 
+	menu = MUI_MakeObject( MUIO_MenustripNM, MenuStr, 0 );
+
+	// --
+
 	App = NewObject( AppClass->mcc_Class, NULL,
 		MUIA_Application_Author,		"Rene W. Olsen",
 		MUIA_Application_Base,			"rVNCd",
@@ -332,7 +340,7 @@ S32 cxok = FALSE;
 		MUIA_Application_Description,	"Amiga VNC Server",
 		MUIA_Application_Title,			"rVNCd",
 		MUIA_Application_Version,		& VERSTAG[1],
-		MUIA_Application_Menustrip,		MUI_MakeObject( MUIO_MenustripNM, MenuStr, 0 ),
+		MUIA_Application_Menustrip,		menu,
 		( ProgramIcon ) ? MUIA_Application_DiskObject : TAG_IGNORE,	ProgramIcon,
 		#ifdef HAVE_CXBROKER
 		MUIA_Application_UseCommodities,	! cfg->cfg_Program_DisableCxBroker,
@@ -352,6 +360,19 @@ S32 cxok = FALSE;
 	DoMethod( App, MUIM_Notify, MUIA_Application_Iconified, MUIV_EveryTime,
 		App, 2, MUIM_Application_ReturnID, GID_AppIconified );
 
+	quitItem = menu ? (PTR) DoMethod( menu, MUIM_FindUData, MENU_EXIT ) : NULL;
+	if ( quitItem )
+	{
+		DoMethod( quitItem, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
+			App, 2, MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit );
+	}
+
+	sessionItem = menu ? (PTR) DoMethod( menu, MUIM_FindUData, MENU_SES ) : NULL;
+	if ( sessionItem )
+	{
+		DoMethod( sessionItem, MUIM_Notify, MUIA_Menuitem_Trigger, MUIV_EveryTime,
+			App, 2, MUIM_Application_ReturnID, GID_OpenSession );
+	}
 	DoMethod( App, MUIM_Application_NewInput, & ActiveGUI.gui_SignalBits );
 
 	// --
@@ -380,6 +401,7 @@ void GUIFunc_Free( struct Config *cfg UNUSED )
 
 	if ( App )
 	{
+		MUIGUI_CloseSessionWindow( cfg );
 		MUI_DisposeObject( App );
 		App = NULL;
 	}
@@ -439,7 +461,7 @@ U32 id;
 		{
 			case MUIV_Application_ReturnID_Quit:
 			{
-				Program_Running = FALSE;
+				Func_Quit( cfg );
 				break;
 			}
 
@@ -564,6 +586,14 @@ U32 id;
 				break;
 			}
 
+			case GID_OpenSession:
+				MUIGUI_OpenSessionWindow( cfg );
+				break;
+
+			case GID_CloseSession:
+				MUIGUI_CloseSessionWindow( cfg );
+				break;
+
 			default:
 			{
 				if ( MUIGUI_ActionID( cfg, id ))	break;
@@ -682,6 +712,7 @@ void GUIFunc_Default_Config( struct Config *cfg )
 //	cfg->cfg_WinData[WIN_Session].BusyWin = MUIGUI_BusySessionWindow;
 	cfg->cfg_WinData[WIN_Session].OpenWin = MUIGUI_OpenSessionWindow;
 	cfg->cfg_WinData[WIN_Session].CloseWin = MUIGUI_CloseSessionWindow;
+	cfg->cfg_WinData[WIN_Session].TimerTick = MUIGUI_RefreshSessionWindow;
 //	cfg->cfg_WinData[WIN_Session].HandleWin = MUIGUI_HandleSessionWindow;
 
 	cfg->cfg_WinData[WIN_PixelFormat].Status = WINSTAT_Close;

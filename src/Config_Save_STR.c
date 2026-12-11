@@ -13,7 +13,6 @@
 S32 Config_Save_STR( struct Config *cfg, STR buf, BPTR h, const struct CFGNODE *Cmd )
 {
 S32 retval;
-S32 stat;
 S32 len;
 STR str;
 
@@ -32,6 +31,16 @@ STR str;
 			str = cfg->cfg_PointerFilename;
 			break;
 		}
+
+		case CFGID_Server_ShareDir:
+			str = cfg->cfg_Disk_Settings.ShareDir;
+			break;
+		case CFGID_Server_TLSCert:
+			str = cfg->cfg_Disk_Settings.TLSCert;
+			break;
+		case CFGID_Server_TLSKey:
+			str = cfg->cfg_Disk_Settings.TLSKey;
+			break;
 
 		case CFGID_Server_Name:
 		{
@@ -100,16 +109,28 @@ STR str;
 		}
 	}
 
-	sprintf( buf, " %s = \"%s\"\n", Cmd->Name, str );
-
-	len = strlen( buf );
-
-	stat = Write( h, buf, len );
-
-	if ( stat != len )
-	{
+	sprintf(buf, " %s = \"", Cmd->Name);
+	len = strlen(buf);
+	if (Write(h, buf, len) != len)
 		goto bailout;
+	if (str)
+	{
+		STR end;
+		while (*str)
+		{
+			end = strchr(str, '"');
+			len = end ? (S32)(end - str) : (S32)strlen(str);
+			if (len && Write(h, str, len) != len)
+				goto bailout;
+			if (!end)
+				break;
+			if (Write(h, "\"\"", 2) != 2)
+				goto bailout;
+			str = end + 1;
+		}
 	}
+	if (Write(h, "\"\n", 2) != 2)
+		goto bailout;
 
 	retval = TRUE;
 

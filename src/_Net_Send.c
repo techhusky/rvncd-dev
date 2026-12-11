@@ -7,73 +7,9 @@
 // --
 
 #include "rVNCd.h"
-
-// --
-
-// Send a DesktopSize (-223) pseudo-rectangle if the captured
-// screen dimensions differ from what the client was told.
-
-static void mySend_DesktopSize( struct Config *cfg )
-{
-U8 buf[16];
-U16 w;
-U16 h;
-
-	ObtainSemaphore( & cfg->GfxRead_Screen_Sema );
-
-	if ( cfg->GfxRead_Screen_ViewMode == VIEWMODE_View )
-	{
-		w = cfg->GfxRead_Screen_ViewWidth;
-		h = cfg->GfxRead_Screen_ViewHeight;
-	}
-	else
-	{
-		w = cfg->GfxRead_Screen_PageWidth;
-		h = cfg->GfxRead_Screen_PageHeight;
-	}
-
-	ReleaseSemaphore( & cfg->GfxRead_Screen_Sema );
-
-	if (( ! w ) || ( ! h ))
-	{
-		return;
-	}
-
-	if (( w == cfg->NetSend_FBWidth ) && ( h == cfg->NetSend_FBHeight ))
-	{
-		return;
-	}
-
-	// Flush pending tile data so the resize update stays alone
-	if ( Tile_SendBuffer_Flush( cfg ))
-	{
-		return;
-	}
-
-	memset( buf, 0, sizeof( buf ));
-
-	buf[0]	= 0;		// FramebufferUpdate
-	buf[3]	= 1;		// 1 rectangle
-
-	// Rect : x,y ignored ; w,h = new size ; encoding = -223
-
-	buf[ 8]	= w >> 8;
-	buf[ 9]	= w;
-	buf[10]	= h >> 8;
-	buf[11]	= h;
-	buf[12]	= 0xFF;
-	buf[13]	= 0xFF;
-	buf[14]	= 0xFF;
-	buf[15]	= 0x21;
-
-	if ( Func_NetSend( cfg, buf, sizeof( buf )) > 0 )
-	{
-		cfg->NetSend_FBWidth	= w;
-		cfg->NetSend_FBHeight	= h;
-
-		Log_PrintF( cfg, LOGTYPE_Info, "Screen size changed to %dx%d", w, h );
-	}
-}
+#ifdef HAVE_AMISSL
+#include "RFB_TLS.h"
+#endif
 
 // --
 
@@ -166,11 +102,20 @@ U32 i;
 
 // --
 
-static void myProcess_Main( struct Config *cfg )
+static S32 myProcess_Main( struct Config *cfg )
 {
 struct UpdateNode *un;
 enum UpdateStat stat;
 U32 mask;
+	S32 established = FALSE;
+
+#ifndef HAVE_AMISSL
+	if (Config_TLSRequired(&cfg->cfg_Active_Settings))
+	{
+		Log_PrintF(cfg, LOGTYPE_Error, "TLS is configured but this rVNCd build lacks TLS");
+		goto bailout;
+	}
+#endif
 
 	// -- Exchange VNC Info
 
@@ -201,8 +146,9 @@ U32 mask;
 		}
 
 		case VNCProtocol_37:
+		case VNCProtocol_38:
 		{
-			if ( VNC_Authenticate_37( cfg ))
+			if ( VNC_Authenticate_List( cfg ))
 			{
 				goto bailout;
 			}
@@ -240,6 +186,22 @@ U32 mask;
 	{
 		SHELLBUF_PRINTF( "VNC Init [5/6]\n\n" );
 	}
+
+	established = TRUE;
+	if (cfg->cfg_Active_Settings.DisableBlanker)
+		Func_Blanker_Disable(cfg);
+	if (cfg->cfg_Active_Settings.SendClipboard && Send_Install_ClipHook(cfg))
+		Log_PrintF(cfg, LOGTYPE_Warning, "Could not install the clipboard change hook");
+
+	struct CommandSession *msg = mem_AllocClr(sizeof(*msg));
+	if (msg)
+	{
+		msg->cs_Command = CMD_Session;
+		msg->cs_Starting = 1;
+		MsgPort_PutMsg(&CmdMsgPort, &msg->cs_Message);
+	}
+	if (cfg->cfg_ActionsUserConnectEnable)
+		DoAction_UserConnect(cfg);
 
 	// -- NetRead can now Read Requests
 
@@ -297,12 +259,24 @@ U32 mask;
 					break;
 				}
 
+				case UT_DesktopResize:
+					stat = NewDesktopResize_Msg( cfg );
+					break;
+
 				case UT_Beep:
 				{
 					stat = NewBeep_Msg( cfg, un );
 					break;
 				}
 
+#ifdef _AOS4_
+				case UT_UltraFile:
+					stat = RVNCUltraFileHandle(cfg, un);
+					break;
+				case UT_Media:
+					stat = RVNCServerMediaHandle(cfg, un);
+					break;
+#endif
 				default:
 				{
 					stat = US_Wait;
@@ -324,10 +298,26 @@ U32 mask;
 
 				ObtainSemaphore( & cfg->Server_UpdateSema );
 
+#ifdef _AOS4_
+				if (un->un_Type == UT_Media)
+					--cfg->cfg_MediaQueued;
+				if (un->un_Type == UT_UltraFile)
+					--cfg->cfg_UltraFileQueued;
+#endif
 				Remove( & un->un_Node );
 				List_AddTail( & cfg->Server_UpdateFree, & un->un_Node );
 
 				ReleaseSemaphore( & cfg->Server_UpdateSema );
+			}
+			else if (stat == US_Wait && un->un_Type == UT_UpdateRequest)
+			{
+				ObtainSemaphore(&cfg->Server_UpdateSema);
+				if (List_GetNext(un))
+				{
+					Remove(&un->un_Node);
+					List_AddTail(&cfg->Server_UpdateList, &un->un_Node);
+				}
+				ReleaseSemaphore(&cfg->Server_UpdateSema);
 			}
 		}
 		else
@@ -335,6 +325,16 @@ U32 mask;
 			stat = US_Wait;
 		}
 
+#ifdef _AOS4_
+		if (stat != US_Error)
+		{
+			enum UpdateStat transfer = RVNCUltraFilePoll(cfg);
+			if (transfer == US_Error || RVNCServerMediaPoll(cfg))
+				stat = US_Error;
+			else if (stat == US_Wait && transfer == US_Handled)
+				stat = US_Handled;
+		}
+#endif
 		if ( cfg->cfg_Active_Settings.SendWatchDog )
 		{
 			WatchDog_StopTimer(	cfg );
@@ -354,7 +354,11 @@ U32 mask;
 			struct VNCTimeVal stop;
 
 			GetSysTime( (PTR) & start );
+#ifdef _AOS4_
+			Delay(cfg->cfg_Media ? 1 : 2);
+#else
 			Delay( 2 );
+#endif
 			GetSysTime( (PTR) & stop );
 
 			SubTime( (PTR) & stop, (PTR) & start );
@@ -362,13 +366,6 @@ U32 mask;
 			Disable();
 			AddTime( (PTR) & cfg->SessionStatus.si_Pixel_Time_Wait, (PTR) & stop );
 			Enable();
-		}
-
-		// -- Captured screen size changed : resize client framebuffer
-
-		if ( cfg->NetSend_DesktopSize )
-		{
-			mySend_DesktopSize( cfg );
 		}
 
 		// -- Client needs palette for indexed pixel format
@@ -402,48 +399,35 @@ U32 mask;
 			break;
 		}
 
-		if ( mask & cfg->NetSend_ClipBoardSignal )
+		if (( mask & cfg->NetSend_ClipBoardSignal ) && Send_Handle_ClipBoard( cfg, 0 ))
 		{
-			Send_Handle_ClipBoard( cfg );
+			break;
 		}
+		#ifdef HAVE_ZLIB
+		if ( cfg->cfg_ExtendedClipboard && Send_ClipboardPending( cfg ))
+		{
+			break;
+		}
+		#endif
 	}
 
 bailout:
 
 	// --
 
-	ObtainSemaphore( & cfg->Server_UpdateSema );
-
-	while( TRUE )
-	{
-		un = List_RemHead( & cfg->Server_UpdateList );
-
-		if ( ! un )
-		{
-			break;
-		}
-
-		if ( un->un_Buffer )
-		{
-			mem_Free( un->un_Buffer );
-			un->un_Buffer = NULL;
-		}
-
-		List_AddTail( & cfg->Server_UpdateFree, & un->un_Node );
-	}
-
-	ReleaseSemaphore( & cfg->Server_UpdateSema );
 
 	// --
 
-	myPrintSessionInfo( cfg );
+	if (established)
+		myPrintSessionInfo( cfg );
 
 	cfg->cfg_ClientRunning = FALSE;
+	return established;
 }
 
 // --
 
-static S32 myProcess_Init( struct Config *cfg )
+static S32 myProcess_Init( struct Config *cfg, S32 *userCounted )
 {
 PTR buf;
 S32 retval;
@@ -458,10 +442,12 @@ S32 cnt;
 	cfg->NetSend_ClientSocket = -1;
 	cfg->NetSend_ClipBoardSignalNr = -1;
 	cfg->NetSend_ScreenLost = FALSE;
-	cfg->NetSend_DesktopSize = FALSE;
 	cfg->NetSend_ColourMap = FALSE;
-	cfg->NetSend_FBWidth = 0;
-	cfg->NetSend_FBHeight = 0;
+	cfg->NetSend_ClipBoardSignal = 0;
+	#ifdef HAVE_ZLIB
+	cfg->cfg_ExtendedClipboard = FALSE;
+	cfg->cfg_ClipboardPending = 0;
+	#endif
 	cfg->GfxRead_Screen_SupportChange = FALSE;
 
 	// --
@@ -538,6 +524,11 @@ S32 cnt;
 	if ( cfg->UserCount == 0 )
 	{
 		cfg->GfxRead_Encode_ActivePixelSet = FALSE;
+		cfg->cfg_LastRect = FALSE;
+		cfg->cfg_DesktopSize = FALSE;
+		cfg->cfg_ExtendedDesktopSize = FALSE;
+		cfg->NetSend_CopyLength = 0;
+		cfg->NetSend_Frame = 0;
 		memset( & cfg->NetSend_Encodings1, 0, ENCODE_LAST * sizeof( U8 ) );
 		memset( & cfg->NetSend_Encodings2, 0, ENCODE_LAST * sizeof( struct myEncNode ) );
 		memset( & cfg->GfxRead_Encode_ActivePixel, 100, sizeof( struct PixelMessage ));
@@ -548,18 +539,7 @@ S32 cnt;
 		cfg->NetSend_Encodings2[ENCODE_Raw].Enabled = TRUE;
 		cfg->NetSend_Encodings2[ENCODE_Raw].EncType = TRUE;
 
-		if ( cfg->cfg_Active_Settings.DisableBlanker )
-		{
-			Func_Blanker_Disable( cfg );
-		}
 
-		if ( cfg->cfg_Active_Settings.SendClipboard )
-		{
-			if ( Send_Install_ClipHook( cfg ))
-			{
-				goto bailout;
-			}
-		}
 	}
 
 	// -- Wakeup GfxRead
@@ -567,6 +547,7 @@ S32 cnt;
 	Forbid();
 	cfg->cfg_UserConnectSignal = TRUE;
 	cfg->UserCount++;
+	*userCounted = TRUE;
 	Permit();
 
 	for( cnt=0 ; cnt<50 ; cnt++ )
@@ -643,13 +624,14 @@ bailout:
 
 // --
 
-static void myProcess_Free( struct Config *cfg )
+static void myProcess_Free( struct Config *cfg, S32 established, S32 userCounted )
 {
 S32 cnt;
 
 	// --
 
 	Log_PrintF( cfg, LOGTYPE_Info, "Shutting down .. " );
+	cfg->cfg_ClientRunning = FALSE;
 
 	// --
 
@@ -660,12 +642,49 @@ S32 cnt;
 	myStop_WatchDog( cfg );
 
 	myStop_Net_Read( cfg );
+	struct UpdateNode *un;
+	ObtainSemaphore( & cfg->Server_UpdateSema );
+
+	while( TRUE )
+	{
+		un = List_RemHead( & cfg->Server_UpdateList );
+
+		if ( ! un )
+		{
+			break;
+		}
+
+		if ( un->un_Buffer )
+		{
+			mem_Free( un->un_Buffer );
+			un->un_Buffer = NULL;
+		}
+
+		List_AddTail( & cfg->Server_UpdateFree, & un->un_Node );
+	}
+
+	ReleaseSemaphore( & cfg->Server_UpdateSema );
+
+#ifdef _AOS4_
+	RVNCServerMediaClose(cfg);
+	RVNCUltraFileClose(cfg);
+#endif
+	#ifdef HAVE_AMISSL
+	RVNCTLSClose( cfg->cfg_TLS );
+	cfg->cfg_TLS = NULL;
+	#endif
 
 	Send_Close_Socket( cfg );
 
 	Tile_SendBuffer_Free( cfg );
 
 	// --
+
+	if ( cfg->NetSend_CopyPixels )
+	{
+		mem_Free( cfg->NetSend_CopyPixels );
+		cfg->NetSend_CopyPixels = NULL;
+	}
 
 	if ( cfg->NetSend_EncBuffer )
 	{
@@ -687,14 +706,19 @@ S32 cnt;
 
 	// --
 
+	if ( ! userCounted )
+	{
+		return;
+	}
+
 	if ( cfg->UserCount == 1 )
 	{
-		if ( cfg->cfg_Active_Settings.DisableBlanker )
+		if ( established && cfg->cfg_Active_Settings.DisableBlanker )
 		{
 			Func_Blanker_Enable( cfg );
 		}
 
-		if ( cfg->cfg_Active_Settings.SendClipboard )
+		if ( established && cfg->cfg_Active_Settings.SendClipboard )
 		{
 			Send_Remove_ClipHook( cfg );
 		}
@@ -738,6 +762,8 @@ struct Config *Config;
 struct Task *Parent;
 struct Task *Self;
 S32 stat;
+S32 established = FALSE;
+S32 userCounted = FALSE;
 
 	//--------
 
@@ -755,7 +781,7 @@ S32 stat;
 		Delay( 2 );
 	}
 
-	Parent = sm->Parent;
+	Parent = NULL;
 	Config = sm->Config;
 
 	//--------
@@ -763,7 +789,7 @@ S32 stat;
 	Config->NetSend_Exit = NULL;
 	Config->cfg_NetSendStatus = PROCESS_Starting;
 
-	stat = myProcess_Init( Config );
+	stat = myProcess_Init( Config, & userCounted );
 
 	if ( stat )
 	{
@@ -771,26 +797,9 @@ S32 stat;
 		Config->cfg_NetSendStatus = PROCESS_Running;
 
 		// Set signal after Status
-		Signal( Parent, SIGBREAKF_CTRL_E );
+		Process_ReplyStart( sm, TRUE );
 
 		// --
-
-		msg = mem_AllocClr( sizeof( struct CommandSession ) );
-
-		if ( msg )
-		{
-			msg->cs_Command = CMD_Session;
-			msg->cs_Starting = 1;
-		
-			MsgPort_PutMsg( & CmdMsgPort, & msg->cs_Message );
-		}
-
-		// --
-
-		if ( Config->cfg_ActionsUserConnectEnable )
-		{
-			DoAction_UserConnect( Config );
-		}
 
 		if ( Config->cfg_NetReason )
 		{
@@ -801,8 +810,10 @@ S32 stat;
 		// --
 
 		SetTaskPri( Self, PRI_NETSEND );
-		myProcess_Main( Config );
+		established = myProcess_Main( Config );
 		SetTaskPri( Self, PRI_SHUTDOWN );
+
+		Parent = Process_BeginCleanup( & Config->cfg_NetSendStatus, & Config->NetSend_Task, & Config->NetSend_Exit );
 
 		// --
 
@@ -812,10 +823,14 @@ S32 stat;
 			mem_Free( Config->cfg_NetReason );
 			Config->cfg_NetReason = NULL;
 		}
+		else if ( Parent )
+		{
+			Log_PrintF( Config, LOGTYPE_Info, "Client Shutdown .. Normal shutdown" );
+		}
 
 		// --
 
-		msg = mem_AllocClr( sizeof( struct CommandSession ) );
+		msg = established ? mem_AllocClr( sizeof( struct CommandSession ) ) : NULL;
 
 		if ( msg )
 		{
@@ -827,27 +842,24 @@ S32 stat;
 
 		// --
 
-		if ( Config->cfg_ActionsUserDisconnectEnable )
+		if ( established && Config->cfg_ActionsUserDisconnectEnable )
 		{
 			DoAction_UserDisconnect( Config );
 		}
 
-		// --
-
-		Config->cfg_NetSendStatus = PROCESS_Stopping;
-
-		Parent = Config->NetSend_Exit;
-
-		Config->NetSend_Task = NULL;
 	}
 
-	myProcess_Free( Config );
+	myProcess_Free( Config, established, userCounted );
 
 	Config->cfg_NetSendStatus = PROCESS_Stopped;
 
 	//--------
 
-	if ( Parent )
+	if ( ! stat )
+	{
+		Process_ReplyStart( sm, FALSE );
+	}
+	else if ( Parent )
 	{
 		Forbid();
 		Signal( Parent, SIGBREAKF_CTRL_F );
@@ -861,8 +873,7 @@ S32 myStart_Net_Send( struct Config *cfg )
 struct StartMessage msg;
 struct Process *process;
 S32 error;
-U32 mask;
-U32 wait;
+S32 signal;
 
 	error = TRUE;
 
@@ -881,7 +892,13 @@ U32 wait;
 
 	if ( cfg->cfg_NetSendStatus == PROCESS_Stopped )
 	{
+		signal = AllocSignal( -1 );
+		if ( signal < 0 )
+		{
+			return( TRUE );
+		}
 		msg.Parent = FindTask( NULL );
+		msg.Signal = 1UL << signal;
 		msg.Config = cfg;
 
 		#ifdef _AOS4_
@@ -912,32 +929,12 @@ U32 wait;
 			process->pr_Task.tc_UserData = & msg;
 			#endif
 
-			wait = SIGBREAKF_CTRL_E | SIGBREAKF_CTRL_F ;
-
-			while( TRUE )
-			{
-				#ifndef _AOS4_
-				process->pr_Task.tc_UserData = & msg;
-				#endif
-
-				mask = Wait( wait );
-
-				// CTRL+E is meaning every thing is okey
-				if ( mask & SIGBREAKF_CTRL_E )
-				{
-					break;
-				}
-
-				// CTRL+F is means failure
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-			}
+			Wait( msg.Signal );
+			error = ! msg.Started;
 		}
+		FreeSignal( signal );
 	}
-
-	if ( cfg->cfg_NetSendStatus == PROCESS_Running )
+	else if ( cfg->cfg_NetSendStatus == PROCESS_Running )
 	{
 		error = FALSE;
 	}
@@ -949,71 +946,7 @@ U32 wait;
 
 void myStop_Net_Send( struct Config *cfg )
 {
-U32 mask;
-S32 cnt;
-
-	if ( DoVerbose > 2 )
-	{
-		SHELLBUF_PRINTF( "myStop_NetSend\n" );
-	}
-
-	// 0 = off, 1 = starting, 2 = running, 3 = shutting down
-	if ( cfg->cfg_NetSendStatus != PROCESS_Stopped )
-	{
-		while(( cfg->cfg_NetSendStatus == PROCESS_Starting ) 
-		||	  ( cfg->cfg_NetSendStatus == PROCESS_Stopping ))
-		{
-			Delay( 2 );
-		}
-
-		if ( cfg->cfg_NetSendStatus == PROCESS_Running )
-		{
-			if ( ! cfg->cfg_NetReason )
-			{
-				cfg->cfg_NetReason = mem_ASPrintF( "Normal shutdown" );
-			}
-
-			cfg->NetSend_Exit = FindTask( NULL );
-
-			if ( DoVerbose > 2 )
-			{
-				SHELLBUF_PRINTF( "NetSend: Sending CTRL+D+E\n" );
-			}
-
-			// Clear CTRL+F
-			SetSignal( 0L, SIGBREAKF_CTRL_F );
-
-			// Send Break Signal(s)
-			Signal( cfg->NetSend_Task, NET_EXIT_SIGNAL );
-
-			cnt = 0;
-
-			while( TRUE )
-			{
-				mask = CheckSignal( SIGBREAKF_CTRL_F );
-
-				if ( mask & SIGBREAKF_CTRL_F )
-				{
-					break;
-				}
-				else
-				{
-					Delay( 5 );
-
-					if ( ! ( ++cnt % 50 ))
-					{
-						Signal( cfg->NetSend_Task, NET_EXIT_SIGNAL );
-						SHELLBUF_PRINTF1( "myStop_Net_Send still waiting : %" PRId32 "\n", cnt );
-					}
-				}
-			}
-
-			if ( cnt >= 50 )
-			{
-				SHELLBUF_PRINTF( "\n" );
-			}
-		}
-	}
+	Process_Stop( & cfg->cfg_NetSendStatus, & cfg->NetSend_Task, & cfg->NetSend_Exit, NULL, "NetSend" );
 }
 
 // --

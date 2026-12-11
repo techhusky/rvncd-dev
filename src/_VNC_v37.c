@@ -1,4 +1,4 @@
- 
+
 /*
  * Copyright (c) 2023-2025 Rene W. Olsen < renewolsen @ gmail . com >
  *
@@ -12,46 +12,51 @@
 // --
 
 #include "rVNCd.h"
+#ifdef _AOS4_
+#include "RFB_Media.h"
+#endif
 
 // --
 
-static S32 myRead_Unknown( struct Config *cfg )
+static S32
+myRead_Unknown ( struct Config * cfg )
 {
-S32 error;
-S32 rc;
+	S32 error;
+	S32 rc;
 
 	error = TRUE;
 
-	rc = Func_NetRead( cfg, cfg->NetRead_ReadBuffer, cfg->NetRead_ReadBufferSize, 0 );
+	rc = Func_NetRead ( cfg, cfg->NetRead_ReadBuffer, cfg->NetRead_ReadBufferSize, 0 );
 
 	if ( rc <= 0 )
 	{
 		goto bailout;
 	}
 
-	Log_PrintF( cfg, LOGTYPE_Info, "Skipping packet data (%ld)", rc );
+	Log_PrintF ( cfg, LOGTYPE_Info, "Skipping packet data (%ld)", rc );
 
 	error = FALSE;
 
 bailout:
 
-	return( error );
+	return ( error );
 }
 
 // --
 
-S32 VNC_HandleCmds_37( struct Config *cfg )
+S32
+VNC_HandleCmds_37 ( struct Config * cfg )
 {
-char type;
-S32 error;
-S32 stat;
-S32 rc;
+	U8	type;
+	S32 error;
+	S32 stat;
+	S32 rc;
 
 	// --
 
 	error = TRUE;
 
-	rc = Func_NetRead( cfg, & type, 1, MSG_WAITALL|MSG_PEEK );
+	rc = Func_NetRead ( cfg, &type, 1, MSG_WAITALL | MSG_PEEK );
 
 	if ( rc <= 0 )
 	{
@@ -60,65 +65,65 @@ S32 rc;
 
 	// --
 
-	switch( type )
+	switch ( type )
 	{
-		// Client -> Server Commands
-		// v3.7 Protocol
+			// Client -> Server Commands
+			// v3.7 Protocol
 
 		case 0: // Set Pixel Format
 		{
 			if ( DoVerbose > 2 )
 			{
-				SHELLBUF_PRINTF( "VNC_SetPixelFormat\n" );
+				SHELLBUF_PRINTF ( "VNC_SetPixelFormat\n" );
 			}
 
-			stat = VNC_SetPixelFormat( cfg );
+			stat = VNC_SetPixelFormat ( cfg );
 			break;
 		}
 
-		//   1 - Not used
+			//   1 - Not used
 
 		case 2: // Set Encoding
 		{
 			if ( DoVerbose > 2 )
 			{
-				SHELLBUF_PRINTF( "VNC_SetEncoding\n" );
+				SHELLBUF_PRINTF ( "VNC_SetEncoding\n" );
 			}
 
-			stat = VNC_SetEncoding( cfg );
+			stat = VNC_SetEncoding ( cfg );
 			break;
 		}
 
 		case 3: // Update Request
 		{
-//			if ( DoVerbose > 2 )
-//			{
-//				SHELLBUF_PRINTF( "VNC_UpdateRequest\n" );
-//			}
+			//			if ( DoVerbose > 2 )
+			//			{
+			//				SHELLBUF_PRINTF( "VNC_UpdateRequest\n" );
+			//			}
 
-			stat = VNC_UpdateRequest( cfg );
+			stat = VNC_UpdateRequest ( cfg );
 			break;
 		}
 
-		case 4:	// Key
+		case 4: // Key
 		{
 			if ( DoVerbose > 2 )
 			{
-				SHELLBUF_PRINTF( "VNC_Keyboard\n" );
+				SHELLBUF_PRINTF ( "VNC_Keyboard\n" );
 			}
 
-			stat = VNC_Keyboard( cfg );
+			stat = VNC_Keyboard ( cfg );
 			break;
 		}
 
-		case 5:	// Mouse
+		case 5: // Mouse
 		{
 			if ( DoVerbose > 2 )
 			{
-				SHELLBUF_PRINTF( "VNC_Mouse\n" );
+				SHELLBUF_PRINTF ( "VNC_Mouse\n" );
 			}
 
-			stat = VNC_Mouse( cfg );
+			stat = VNC_Mouse ( cfg );
 			break;
 		}
 
@@ -126,16 +131,32 @@ S32 rc;
 		{
 			if ( DoVerbose > 2 )
 			{
-				SHELLBUF_PRINTF( "VNC_Clipboard\n" );
+				SHELLBUF_PRINTF ( "VNC_Clipboard\n" );
 			}
 
-			stat = VNC_Clipboard( cfg );
+			stat = VNC_Clipboard ( cfg );
 			break;
 		}
 
+#ifdef _AOS4_
+		case RFB_ULTRA_FILE_TRANSFER:
+			stat = RVNCUltraFileRead(cfg);
+			break;
+#endif
+
+		case RFB_SET_DESKTOP_SIZE:
+			stat = VNC_SetDesktopSize ( cfg );
+			break;
+
+#ifdef _AOS4_
+		case RVNC_MEDIA_MESSAGE:
+			stat = RVNCServerMediaRead ( cfg );
+			break;
+#endif
+
 		default:
 		{
-			stat = myRead_Unknown( cfg );
+			stat = myRead_Unknown ( cfg );
 			break;
 		}
 	}
@@ -143,7 +164,7 @@ S32 rc;
 	if ( stat )
 	{
 		error = TRUE;
-		Log_PrintF( cfg, LOGTYPE_Error, "Error Stat : %ld\n", stat );
+		Log_PrintF ( cfg, LOGTYPE_Error, "Error Stat : %ld\n", stat );
 		goto bailout;
 	}
 
@@ -153,5 +174,5 @@ S32 rc;
 
 bailout:
 
-	return( error );
+	return ( error );
 }

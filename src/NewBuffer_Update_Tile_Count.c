@@ -35,13 +35,18 @@ S32 y2;
 	x2 = un->un_Data.update.urm_XPos + un->un_Data.update.urm_Width;
 	y2 = un->un_Data.update.urm_YPos + un->un_Data.update.urm_Height;
 
+	if (( x1 >= x2 ) || ( y1 >= y2 ))
+	{
+		return( 0 );
+	}
+
 	if ( cfg->cfg_Active_Settings.ServerMode == SM_Strict )
 	{
 		// in Struct mode, we need atleast one Tile
 		tmpx  = rand() % un->un_Data.update.urm_Width;
 		tmpx += un->un_Data.update.urm_XPos;
 		tmpy  = rand() % un->un_Data.update.urm_Height;
-		tmpx += un->un_Data.update.urm_YPos;
+		tmpy += un->un_Data.update.urm_YPos;
 		myMarkDirtyXY( cfg, tmpx, tmpy );
 	}
 
@@ -49,22 +54,22 @@ S32 y2;
 	{
 		ti = & cfg->GfxRead_Screen_TileInfoBuffer[pos];
 
-		if ( ti->X > x2 )
+		if ( ti->X >= x2 )
 		{
 			continue;
 		}
 
-		if ( ti->X + ti->W < x1 )
+		if ( ti->X + ti->W <= x1 )
 		{
 			continue;
 		}
 
-		if ( ti->Y > y2 )
+		if ( ti->Y >= y2 )
 		{
 			continue;
 		}
 
-		if ( ti->Y + ti->H < y1 )
+		if ( ti->Y + ti->H <= y1 )
 		{
 			continue;
 		}

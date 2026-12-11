@@ -118,6 +118,49 @@ S32 len;
 			break;
 		}
 
+		case CFGID_Server_RequireTLS:
+			val = cfg->cfg_Disk_Settings.RequireTLS;
+			break;
+		case CFGID_Server_AudioSend:
+			val = cfg->cfg_Disk_Settings.AudioSend;
+			break;
+		case CFGID_Server_AudioReceive:
+			val = cfg->cfg_Disk_Settings.AudioReceive;
+			break;
+		case CFGID_Server_AllowReboot:
+			val = cfg->cfg_Disk_Settings.AllowReboot;
+			break;
+		case CFGID_Server_CopyRect:
+			val = cfg->cfg_Disk_Settings.CopyRect;
+			break;
+		case CFGID_Server_Hextile:
+			val = cfg->cfg_Disk_Settings.Hextile;
+			break;
+		case CFGID_Server_TRLE:
+			val = cfg->cfg_Disk_Settings.TRLE;
+			break;
+		case CFGID_Server_ZRLE:
+			val = cfg->cfg_Disk_Settings.ZRLE;
+			break;
+		case CFGID_Server_Tight:
+			val = cfg->cfg_Disk_Settings.Tight;
+			break;
+		case CFGID_Server_TightJPEG:
+			val = cfg->cfg_Disk_Settings.TightJPEG;
+			break;
+		case CFGID_Server_DesktopSize:
+			val = cfg->cfg_Disk_Settings.DesktopSize;
+			break;
+		case CFGID_Server_LastRect:
+			val = cfg->cfg_Disk_Settings.LastRect;
+			break;
+
+		case CFGID_Server_Protocol38:
+		{
+			val = cfg->cfg_Disk_Settings.Protocol38;
+			break;
+		}
+
 		case CFGID_Server_ScanMethod:
 		{
 			val = cfg->cfg_Disk_Settings.TileScanMethod;

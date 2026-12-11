@@ -10,15 +10,13 @@
 
 // --
 
-#define MAX_BUFFER		1024*64
-#define MAX_TEMP		64
+#define MAX_BUFFER		(1024 * 64)
 
 // --
 
 static struct SignalSemaphore ShellBuf_Buffer_Sema;
 static U32 ShellBuf_Buffer_Start;
 static U32 ShellBuf_Buffer_End;
-static U32 ShellBuf_Buffer_Size;
 static STR ShellBuf_Buffer;
 U32 ShellBuf_Enable;
 U32 ShellBuf_Inited;
@@ -45,7 +43,6 @@ S32 retval;
 
 		ShellBuf_Enable = 0;
 		ShellBuf_Buffer_End = 0;
-		ShellBuf_Buffer_Size = MAX_BUFFER;
 		ShellBuf_Buffer_Start = 0;
 		ShellBuf_Inited = TRUE;
 	}
@@ -71,9 +68,9 @@ void _ShellBuf_Free( void )
 	{
 		SHELLBUF_FLUSH();
 		mem_Free( ShellBuf_Buffer );
-		ShellBuf_Buffer_Size = 0;
 		ShellBuf_Buffer = NULL;
 	}
+	ShellBuf_Inited = FALSE;
 }
 
 // -- 
@@ -81,6 +78,7 @@ void _ShellBuf_Free( void )
 void _ShellBuf_Flush( void )
 {
 char buf[256];
+U32 len;
 int doflush;
 
 	if ( ! ShellBuf_Inited )
@@ -94,10 +92,10 @@ int doflush;
 	doflush = 0;
 
 	// Flush buffer
-	while( SHELLBUF_GETBYTES( buf, 256 ))
+	while(( len = SHELLBUF_GETBYTES( buf, sizeof( buf ))) != 0 )
 	{
 		doflush = TRUE;
-		printf( "%s", buf );
+		fwrite( buf, 1, len, stdout );
 	}
 
 	if ( doflush )
@@ -149,7 +147,6 @@ void _ShellBuf_Insert( STR data, S32 len )
 #endif
 
 {
-char buf[MAX_TEMP];
 S32 space;
 S32 write;
 S32 l;
@@ -165,37 +162,18 @@ S32 l;
 		return;
 	}
 
+	SHELLBUF_LOCK();
+
 	if ( ! ShellBuf_Enable )
 	{
-		while( len > 0 )
-		{
-			l = MIN( len, MAX_TEMP-1 );
-			memcpy( buf, data, l );
-			buf[l] = 0;
-			data += l;
-			len -= l;
-			printf( "%s", buf );
-		}
+		fwrite( data, 1, len, stdout );
 	}
 	else
 	{
-		SHELLBUF_LOCK();
-
-		/**/ if ( ShellBuf_Buffer_Start == ShellBuf_Buffer_End )
-		{
-			// Empty buffer
-			space = MAX_BUFFER - 1 ;
-		}
-		else if ( ShellBuf_Buffer_Start < ShellBuf_Buffer_End )
-		{
-			// Buffer can wrap
-			space = MAX_BUFFER - ShellBuf_Buffer_End - 1;
-		}
-		else
-		{
-			// Buffer linar
-			space = ShellBuf_Buffer_Start - ShellBuf_Buffer_End - 1;
-		}
+		// Keep one slot empty to distinguish a full buffer from an empty one.
+		space = (S32)ShellBuf_Buffer_Start - (S32)ShellBuf_Buffer_End - 1;
+		if ( space < 0 )
+			space += MAX_BUFFER;
 
 		// Only write as much as fits before wrapping
 		write = MIN( space, len );
@@ -230,9 +208,9 @@ S32 l;
 			write -= l;
 			data += l;
 		}
-
-		SHELLBUF_UNLOCK();
 	}
+
+	SHELLBUF_UNLOCK();
 }
 
 // --
@@ -314,6 +292,9 @@ U32 _ShellBuf_GetBytes( STR buf, U32 max )
 U32 available;
 U32 len;
 
+	if ( ! max )
+		return( 0 );
+
 	if ( ! ShellBuf_Inited )
 	{
 		len = 0;
@@ -323,14 +304,14 @@ U32 len;
 
 	max--;	// NUL byte
 
+	SHELLBUF_LOCK();
+
 	if ( ShellBuf_Buffer_Start == ShellBuf_Buffer_End )
 	{
 		len = 0;
 	}
 	else
 	{
-		SHELLBUF_LOCK();
-
 		if ( ShellBuf_Buffer_Start < ShellBuf_Buffer_End )
 		{
 			// Buffer linear
@@ -352,10 +333,9 @@ U32 len;
 		{
 			ShellBuf_Buffer_Start = 0;
 		}
-
-		SHELLBUF_UNLOCK();
 	}
 
+	SHELLBUF_UNLOCK();
 	buf[len] = 0;
 
 bailout:

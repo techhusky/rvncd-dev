@@ -37,6 +37,39 @@ struct PixelMessage
 
 // --
 
+static S32 ValidPixelFormat(const struct PixelMessage *pixel)
+{
+	U32 maxima[] = {pixel->pm_RedMax, pixel->pm_GreenMax, pixel->pm_BlueMax};
+	U32 shifts[] = {pixel->pm_RedShift, pixel->pm_GreenShift, pixel->pm_BlueShift};
+	U32 occupied = 0;
+	U32 used = 0;
+	unsigned int i;
+	U32 bpp = pixel->pm_BitsPerPixel;
+
+	if ((bpp != 8 && bpp != 16 && bpp != 32) ||
+	    !pixel->pm_TrueColor || !pixel->pm_Depth || pixel->pm_Depth > bpp)
+		return FALSE;
+	for (i = 0; i < 3; ++i)
+	{
+		U32 maximum = maxima[i];
+		U32 shift = shifts[i];
+		U32 width = 0;
+		U32 mask;
+		if (!maximum || maximum > 255 || (maximum & (maximum + 1)))
+			return FALSE;
+		for (mask = maximum; mask; mask >>= 1)
+			++width;
+		if (shift + width > bpp)
+			return FALSE;
+		mask = maximum << shift;
+		if (occupied & mask)
+			return FALSE;
+		occupied |= mask;
+		used += width;
+	}
+	return used <= pixel->pm_Depth;
+}
+
 S32 VNC_SetPixelFormat( struct Config *cfg )
 {
 struct PixelMessage *buf;
@@ -65,6 +98,12 @@ S32 rc;
 		goto bailout;
 	}
 
+	if (!ValidPixelFormat(buf))
+	{
+		Log_PrintF(cfg, LOGTYPE_Error, "Unsupported RFB pixel format");
+		goto bailout;
+	}
+
 	ObtainSemaphore( & cfg->Server_UpdateSema );
 
 	un = List_RemHead( & cfg->Server_UpdateFree );
@@ -85,13 +124,12 @@ S32 rc;
 		un->un_Type = UT_PixelMessage;
 		memcpy( & un->un_Data.pixel, buf, sizeof( struct PixelMessage ));
 		List_AddTail( & cfg->Server_UpdateList, & un->un_Node );
+		error = FALSE;
 	}
 
 	ReleaseSemaphore( & cfg->Server_UpdateSema );
 
 	// --
-
-	error = FALSE;
 
 bailout:
 

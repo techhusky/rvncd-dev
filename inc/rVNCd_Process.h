@@ -28,9 +28,15 @@ struct StartMessage
 {
 	struct Task *	Parent;
 	struct Config *	Config;
+	U32				Signal;
+	S32				Started;
 };
 
 // --
+
+struct Task *	Process_BeginCleanup(	U8 *status, struct Task **task, struct Task **exitTask );
+void			Process_ReplyStart(		struct StartMessage *msg, S32 started );
+void			Process_Stop(			U8 *status, struct Task **task, struct Task **exitTask, U8 *shutdown, const char *name );
 
 S32				myStart_Server(			struct Config *cfg );
 void			myStop_Server(			struct Config *cfg );

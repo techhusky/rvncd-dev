@@ -88,4 +88,37 @@ bailout:
 	return( error );
 }
 
+S32 VNC_SetDesktopSize( struct Config *cfg )
+{
+	U8 header[8];
+	U8 screen[16];
+	struct UpdateNode *un;
+
+	if ( Func_NetRead( cfg, header, sizeof( header ), MSG_WAITALL ) != sizeof( header ))
+	{
+		return( TRUE );
+	}
+	for( U32 count=0 ; count<header[6] ; count++ )
+	{
+		if ( Func_NetRead( cfg, screen, sizeof( screen ), MSG_WAITALL ) != sizeof( screen ))
+		{
+			return( TRUE );
+		}
+	}
+
+	ObtainSemaphore( & cfg->Server_UpdateSema );
+	un = List_RemHead( & cfg->Server_UpdateFree );
+	if ( ! un )
+	{
+		un = mem_AllocClr( sizeof( *un ));
+	}
+	if ( un )
+	{
+		un->un_Type = UT_DesktopResize;
+		List_AddTail( & cfg->Server_UpdateList, & un->un_Node );
+	}
+	ReleaseSemaphore( & cfg->Server_UpdateSema );
+	return( un == NULL );
+}
+
 // --

@@ -61,8 +61,10 @@ enum PageID
 	PageID_Server_Stats,
 	PageID_Log,
 	PageID_Mouse,
-	PageID_Protocols,
 	PageID_IP,
+	PageID_Access,
+	PageID_Media,
+	PageID_Framebuffer,
 	PageID_Last
 };
 
@@ -83,8 +85,10 @@ static const struct LVStruct LVMain[PageID_Last+1] =
 { "Server Stats" },
 { "Log" },
 { "Mouse" },
-{ "Protocols" },
 { "IP List" },
+{ "Access" },
+{ "Media" },
+{ "Framebuffer" },
 { NULL },
 };
 
@@ -132,6 +136,12 @@ static STR OptionStr = "( "
 	#ifdef HAVE_ZLIB
 	"ZLib "
 	#endif // HAVE_ZLIB
+	#ifdef HAVE_JPEG
+	"JPEG "
+	#endif
+	#ifdef HAVE_AMISSL
+	"TLS "
+	#endif
 	")";
 
 Object *Page_Main( struct Config *cfg UNUSED )
@@ -444,8 +454,10 @@ S32 pos;
 						PAGE_Add,					Page_Stats( cfg ),
 						PAGE_Add,					Page_Log( cfg ),
 						PAGE_Add,					Page_Mouse( cfg ),
-						PAGE_Add,					Page_Protocols( cfg ),
 						PAGE_Add,					Page_IP_List( cfg ),
+						PAGE_Add, Page_Access(cfg),
+						PAGE_Add, Page_Media(cfg),
+						PAGE_Add, Page_Framebuffer(cfg),
 					End,
 					CLICKTAB_Current,				ActivePage,
 				End,
@@ -616,6 +628,7 @@ bailout:
 
 void GUIFunc_StartServer( struct Config *cfg )
 {
+	Page_Commit_FeaturePaths(cfg);
 	// 0 = off, 1 = starting, 2 = running, 3 = shutting down
 	if ( cfg->cfg_ServerStatus == PROCESS_Stopped )
 	{
@@ -807,13 +820,9 @@ void GUIFunc_RefreshSettings( struct Config *cfg )
 
 	Page_Refresh_Mouse( cfg );
 
-	// -- Protocol v3.3
+	// -- Features
 
-	Page_Refresh_Protocol_33( cfg );
-
-	// -- Protocol v3.7
-
-	Page_Refresh_Protocol_37( cfg );
+	Page_Refresh_Features(cfg);
 
 	// -- Action : Program
 
@@ -1169,16 +1178,6 @@ static const GUIFunc GUIFuncs[GID_LAST] =
 	[GID_Mouse_Filename]					= { .Function = GUIFunc_Mouse_Filename },
 
 					// ------------
-					// -- Protocol
-					// -- v3.3
-
-	[GID_Protocol_33_Enable]				= { .Function = GUIFunc_Protocol_33_Enable },
-
-					// -- v3.7
-
-	[GID_Protocol_37_Enable]				= { .Function = GUIFunc_Protocol_37_Enable },
-
-					// ------------
 					// -- Actions
 					// -- Program
 
@@ -1237,6 +1236,9 @@ S32 id;
 				if ( IDoMethod( GUIObjects[ GID_Window ], WM_ICONIFY, NULL ))
 				{
 					cfg->cfg_WinData[WIN_Main].WindowAdr = NULL;
+					#ifdef HAVE_APPLIB
+					App_SetHidden( TRUE );
+					#endif
 				}
 				break;
 			}
@@ -1245,6 +1247,10 @@ S32 id;
 			{
 				cfg->cfg_WinData[WIN_Main].Status = WINSTAT_Open;
 				cfg->cfg_WinData[WIN_Main].WindowAdr = (PTR) IDoMethod( GUIObjects[ GID_Window ], WM_OPEN, NULL );
+				#ifdef HAVE_APPLIB
+				if ( cfg->cfg_WinData[WIN_Main].WindowAdr )
+					App_SetHidden( FALSE );
+				#endif
 				break;
 			}
 
@@ -1254,6 +1260,12 @@ S32 id;
 
 				if ( id >= GID_LAST )
 				{
+					break;
+				}
+
+				if (id >= GID_Protocol_33_Enable && id <= GID_KeyBrowse)
+				{
+					Page_Handle_Features(cfg, id);
 					break;
 				}
 

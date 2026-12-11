@@ -42,6 +42,7 @@ enum CFGID
 	CFGID_Server_AutoStart,
 	CFGID_Server_Protocol33,
 	CFGID_Server_Protocol37,
+	CFGID_Server_Protocol38,
 	CFGID_Server_ScanMethod,
 	CFGID_Server_PointerType,
 	CFGID_Server_PointerFile,
@@ -52,6 +53,21 @@ enum CFGID
 	CFGID_Server_SendTileBuffer,
 	CFGID_Server_DisableBlanker,
 	CFGID_Server_DelayFrequency,
+	CFGID_Server_RequireTLS,
+	CFGID_Server_AudioSend,
+	CFGID_Server_AudioReceive,
+	CFGID_Server_AllowReboot,
+	CFGID_Server_CopyRect,
+	CFGID_Server_Hextile,
+	CFGID_Server_TRLE,
+	CFGID_Server_ZRLE,
+	CFGID_Server_Tight,
+	CFGID_Server_TightJPEG,
+	CFGID_Server_DesktopSize,
+	CFGID_Server_LastRect,
+	CFGID_Server_ShareDir,
+	CFGID_Server_TLSCert,
+	CFGID_Server_TLSKey,
 	CFGID_Server_Screen,
 	CFGID_Server_Keyboard,
 
@@ -167,6 +183,8 @@ struct ClipData
 
 // -- Settings that just need a Server Restart
 
+#define MAX_FEATURE_PATH 511
+
 struct Settings
 {
 	U32			Port;								// Save
@@ -183,10 +201,26 @@ struct Settings
 	U8			ReadClipboard;						// Save
 	U8			Protocol33;							// Save
 	U8			Protocol37;							// Save
+	U8			Protocol38;							// Save
 	U8			ServerMode;							// Save
 	U8			ScreenViewMode;
 	U8			PointerType;						// Save : 0 = Built in, 1 = Custom
 	U8			TileScanMethod;						// Save : 
+	U8 RequireTLS;
+	U8 AudioSend;
+	U8 AudioReceive;
+	U8 AllowReboot;
+	U8 CopyRect;
+	U8 Hextile;
+	U8 TRLE;
+	U8 ZRLE;
+	U8 Tight;
+	U8 TightJPEG;
+	U8 DesktopSize;
+	U8 LastRect;
+	char ShareDir[MAX_FEATURE_PATH + 1];
+	char TLSCert[MAX_FEATURE_PATH + 1];
+	char TLSKey[MAX_FEATURE_PATH + 1];
 	char		Name[MAX_SERVERNAME+1];				// Save
 	char		Password[MAX_SERVERPASSWORD+1];		// Save
 	char		ScreenName[MAX_SCREENNAME+1];		// Save : "" = default, "#n" = screen list index
@@ -205,6 +239,8 @@ struct Config
 
 	STR						cfg_Startup_Config_Filename;
 	STR						cfg_Config_Filename;
+	U8 cfg_LoadActions[6][MAX_ACTIONBUFFER];
+	S32 cfg_LoadVerbose;
 	struct Node *			cfg_IPEditNode;
 
 	S32						cfg_LogFileNumber;
@@ -227,10 +263,29 @@ struct Config
 	struct PixelMessage		cfg_PointerFormat;
 	S32						cfg_PointerFormatID;				// should match GfxRead_Encode_ActivePixelID
 
+	U8						cfg_ServerTightAvailable;
+	U8						cfg_TightNoZlib;
+	S32						cfg_TightCompressionLevel;
 	#ifdef HAVE_ZLIB
 	z_stream				cfg_zStream;
+	z_stream				cfg_zrleStream;
+	z_stream				cfg_tightStream;
+	U8						cfg_TightJPEGQuality;
+	U8						cfg_ServerZRLEAvailable;
+	S32						cfg_TightStreamLevel;
 	#endif // HAVE_ZLIB
 
+	#ifdef _AOS4_
+	struct RVNCServerMedia *cfg_Media;
+	struct RVNCUltraFile *cfg_UltraFile;
+	unsigned int cfg_UltraFileQueued;
+	unsigned int cfg_MediaRequested, cfg_MediaQueued;
+	unsigned int cfg_MediaAudioDrops;
+	#endif
+
+	#ifdef HAVE_AMISSL
+	struct RVNCTLS *		cfg_TLS;
+	#endif
 	STR						cfg_NetReason;
 
 	S32						cfg_MouseDrawn;
@@ -299,6 +354,14 @@ struct Config
 	U8						cfg_ServerCursorStat;				// Internal Status
 	U8						cfg_IPEditStat;						// 0 = Free, 1 = Create New, 2 = Edit Old
 	U8						cfg_LastRect;
+	U8						cfg_ExtendedDesktopSize;
+	U8						cfg_DesktopSize;
+	U16						NetSend_ClientWidth;
+	U16						NetSend_ClientHeight;
+	U8 *					NetSend_CopyPixels;
+	U16						NetSend_CopyX, NetSend_CopyY, NetSend_CopyW, NetSend_CopyH;
+	U32						NetSend_Frame, NetSend_CopyFrame;
+	S32						NetSend_CopyLength;
 
 	// --
 
@@ -370,10 +433,7 @@ struct Config
 	struct Library *		NetSend_SocketBase;
 	struct SocketIFace *	NetSend_ISocket;
 	S32						NetSend_ScreenCurrentTile;
-	U8						NetSend_DesktopSize;					// Client supports DesktopSize (-223)
 	U8						NetSend_ColourMap;					// Client needs SetColourMapEntries
-	S32						NetSend_FBWidth;					// Framebuffer size last sent
-	S32						NetSend_FBHeight;
 	S32						NetSend_ClientProtocol;
 	U8						NetSend_Encodings1[ ENCODE_LAST ];			// Fast 'enum VNCEncoding' Enable test
 	struct myEncNode		NetSend_Encodings2[ ENCODE_LAST ];			// Sorted Encoding list
@@ -385,6 +445,11 @@ struct Config
 	S32						NetSend_ClipBoardHookInstalled;
 	S32						NetSend_ClipBoardSignalNr;
 	U32						NetSend_ClipBoardSignal;
+	#ifdef HAVE_ZLIB
+	U8						cfg_ExtendedClipboard;
+	U32						cfg_ClipboardPeerFlags;
+	U32						cfg_ClipboardPending;
+	#endif
 
 	// -- Net Read Task
 	struct Task *			NetRead_Task;
@@ -399,6 +464,7 @@ struct Config
 	struct VNCMsgPort		NetRead_InputMsgPort;
 	struct Library *		NetRead_InputBase;
 	struct InputIFace *		NetRead_IInput;
+	U8 NetRead_RemoteKeys[128];
 	U16						NetRead_KeyboardPrevCode[2];
 	U16						NetRead_KeyboardPrevQual[2];
 	U32						NetRead_KeyboardCombo;
@@ -442,6 +508,10 @@ STR				Config_CopyString(		STR buffer );
 S32				Config_ParseArgs(		struct Config *cfg, S32 argc, STR *argv, S32 early );
 void			Config_Reset(			struct Config *cfg );
 S32				Config_Save(			struct Config *cfg, STR Filename );
+S32 Config_FeatureFlag(const char *variable, S32 configured);
+S32 Config_FeaturePath(const char *variable, const char *configured, char *path);
+S32 Config_TLSRequired(const struct Settings *settings);
+S32 Config_Reload(struct Config *cfg, STR filename);
 S32				Config_Read(			struct Config *cfg, STR Filename, S32 CfgNeeded );
 
 // --

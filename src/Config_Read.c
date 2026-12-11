@@ -1000,7 +1000,7 @@ bailout:
 
 // -- Parse File
 
-S32 Config_Read( struct Config *cfg, STR Filename, S32 CfgNeeded )
+static S32 ReadConfig( struct Config *cfg, STR Filename, S32 CfgNeeded )
 {
 S32 realsize;
 STR buf;
@@ -1064,6 +1064,8 @@ S32 i;
 	}
 
 	cfg->cfg_Config_Filename = mem_Strdup( Filename );
+	if (!cfg->cfg_Config_Filename)
+		goto bailout;
 
 	Func_GetFileSize( cfg->cfg_Config_Filename, & realsize );
 
@@ -1125,21 +1127,6 @@ S32 i;
 
 	pos = len;
 	line = 2;
-
-	// --
-
-	while(( buf[pos] ) && ( buf[pos] != 10 ))
-	{
-		pos++;
-	}
-
-	while( buf[pos] == 10 )
-	{
-		line++;
-		pos++;
-	}
-
-	// --
 
 	while( buf[pos] )
 	{
@@ -1269,3 +1256,87 @@ bailout:
 }
 
 // --
+
+
+static S32 LoadConfig(struct Config *cfg, STR filename, S32 required, S32 reset)
+{
+	struct Config *next = Config_Init();
+	PTR node;
+	STR old;
+	unsigned int i;
+	S32 result;
+	char *actions[] = {
+		ActionBuffer_ProgramStart, ActionBuffer_ProgramStop, ActionBuffer_ServerStart,
+		ActionBuffer_ServerStop, ActionBuffer_UserConnect, ActionBuffer_UserDisconnect
+	};
+	if (!next)
+		return TRUE;
+	next->cfg_LoadVerbose = DoVerbose;
+	for (i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i)
+		memcpy(next->cfg_LoadActions[i], actions[i], MAX_ACTIONBUFFER);
+
+	result = ReadConfig(next, filename, required);
+	if (!result && next->cfg_Config_Filename)
+	{
+		ObtainSemaphore(&ActionSema);
+		ObtainSemaphore(&cfg->IPSema);
+		ObtainSemaphore(&cfg->cfg_LogPrintFSema);
+		cfg->AutoStart = next->AutoStart;
+		cfg->GfxRead_DelayFrequency = next->GfxRead_DelayFrequency;
+		cfg->cfg_Disk_Settings = next->cfg_Disk_Settings;
+		cfg->cfg_ProgramLogErrors = next->cfg_ProgramLogErrors;
+		cfg->cfg_ProgramLogInfos = next->cfg_ProgramLogInfos;
+		cfg->cfg_ProgramLogWarnings = next->cfg_ProgramLogWarnings;
+		cfg->cfg_Program_DisableARexx = next->cfg_Program_DisableARexx;
+		cfg->cfg_Program_DisableCxBroker = next->cfg_Program_DisableCxBroker;
+		cfg->cfg_Program_DisableGUI = next->cfg_Program_DisableGUI;
+		cfg->cfg_LogEnable = next->cfg_LogEnable;
+		cfg->cfg_LogProgramStart = next->cfg_LogProgramStart;
+		cfg->cfg_LogProgramStop = next->cfg_LogProgramStop;
+		cfg->cfg_LogServerStart = next->cfg_LogServerStart;
+		cfg->cfg_LogServerStop = next->cfg_LogServerStop;
+		cfg->cfg_LogUserConnect = next->cfg_LogUserConnect;
+		cfg->cfg_LogUserDisconnect = next->cfg_LogUserDisconnect;
+		cfg->cfg_ActionsProgramStartEnable = next->cfg_ActionsProgramStartEnable;
+		cfg->cfg_ActionsProgramStopEnable = next->cfg_ActionsProgramStopEnable;
+		cfg->cfg_ActionsServerStartEnable = next->cfg_ActionsServerStartEnable;
+		cfg->cfg_ActionsServerStopEnable = next->cfg_ActionsServerStopEnable;
+		cfg->cfg_ActionsUserConnectEnable = next->cfg_ActionsUserConnectEnable;
+		cfg->cfg_ActionsUserDisconnectEnable = next->cfg_ActionsUserDisconnectEnable;
+		old = cfg->cfg_Config_Filename;
+		cfg->cfg_Config_Filename = next->cfg_Config_Filename;
+		next->cfg_Config_Filename = old;
+		old = cfg->cfg_LogFilename;
+		cfg->cfg_LogFilename = next->cfg_LogFilename;
+		next->cfg_LogFilename = old;
+		old = cfg->cfg_PointerFilename;
+		cfg->cfg_PointerFilename = next->cfg_PointerFilename;
+		next->cfg_PointerFilename = old;
+		if (reset)
+		{
+			while ((node = List_RemHead(&cfg->IPList)))
+				mem_Free(node);
+		}
+		while ((node = List_RemHead(&next->IPList)))
+			List_AddTail(&cfg->IPList, node);
+
+		DoVerbose = next->cfg_LoadVerbose;
+		for (i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i)
+			memcpy(actions[i], next->cfg_LoadActions[i], MAX_ACTIONBUFFER);
+		ReleaseSemaphore(&cfg->cfg_LogPrintFSema);
+		ReleaseSemaphore(&cfg->IPSema);
+		ReleaseSemaphore(&ActionSema);
+	}
+	Config_Free(next);
+	return result;
+}
+
+S32 Config_Read(struct Config *cfg, STR filename, S32 required)
+{
+	return LoadConfig(cfg, filename, required, FALSE);
+}
+
+S32 Config_Reload(struct Config *cfg, STR filename)
+{
+	return LoadConfig(cfg, filename, TRUE, TRUE);
+}

@@ -24,6 +24,7 @@ extern struct WBStartup *ProgramWB;
 S32		App_Init(		struct Config *cfg, struct WBStartup *wbmsg );
 void	App_Free(		void );
 void	App_Handle(		struct Config *cfg );
+void	App_SetHidden(	S32 hidden );
 
 // --
 

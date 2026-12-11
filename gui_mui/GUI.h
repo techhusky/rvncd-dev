@@ -79,7 +79,7 @@ enum GUI_ID
 
 	GID_Mouse_Type,			GID_Mouse_File,		GID_Mouse_FileBtn,
 
-	GID_Prot_33,			GID_Prot_37,
+	GID_Prot_33,			GID_Prot_37,			GID_Prot_38,
 
 	GID_About_OK,
 
@@ -87,6 +87,8 @@ enum GUI_ID
 	GID_WinSes_Close,		GID_WinPix_Close,
 	GID_AppIconified,
 	GID_AppIconify,
+	GID_OpenSession,
+	GID_CloseSession,
 	// GID_Status,
 	// GID_LVSelect,
 	// GID_LVClickTab,
@@ -281,6 +283,7 @@ void			MUIGUI_CloseQuitWindow(			struct Config *cfg );
 
 //void			MUIGUI_BusySessionWindow(		struct Config *cfg, S32 val );
 S32				MUIGUI_OpenSessionWindow(		struct Config *cfg );
+void			MUIGUI_RefreshSessionWindow(	struct Config *cfg );
 void			MUIGUI_CloseSessionWindow(		struct Config *cfg );
 //void			MUIGUI_HandleSessionWindow(		struct Config *cfg );
 //void			myGUI_SessionMessage(			struct Config *cfg, struct CommandSession *msg );

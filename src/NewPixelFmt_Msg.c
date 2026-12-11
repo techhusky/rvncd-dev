@@ -62,6 +62,7 @@ enum UpdateStat stat;
 
 	if ( memcmp( pm, buf, sizeof( struct PixelMessage )))
 	{
+		cfg->NetSend_CopyLength = 0;
 		if ( DoVerbose > 0 )
 		{
 			SHELLBUF_LOCK();

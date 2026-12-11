@@ -19,7 +19,8 @@ S32 retval;
 	retval = FALSE;
 
 	ZBase = (PTR) OpenLibrary( "z.library", 53 );
-	IZ = (PTR) GetInterface( (PTR) ZBase, "main", 1, NULL );
+	if ( ZBase )
+		IZ = (PTR) GetInterface( (PTR) ZBase, "main", 1, NULL );
 
 	if ( ! IZ )
 	{
@@ -54,6 +55,18 @@ void ZLib_Free( struct Config *cfg UNUSED )
 
 void ZLib_Cleanup( struct Config *cfg )
 {
+	if ( cfg->cfg_ServerTightAvailable )
+	{
+		DeflateEnd( & cfg->cfg_tightStream );
+		cfg->cfg_ServerTightAvailable = FALSE;
+	}
+	cfg->cfg_TightJPEGQuality = 0;
+	cfg->cfg_TightNoZlib = FALSE;
+	if ( cfg->cfg_ServerZRLEAvailable )
+	{
+		DeflateEnd( & cfg->cfg_zrleStream );
+		cfg->cfg_ServerZRLEAvailable = FALSE;
+	}
 	if ( cfg->cfg_ServerZLibAvailable )
 	{
 		DeflateEnd( & cfg->cfg_zStream );
@@ -65,43 +78,28 @@ void ZLib_Cleanup( struct Config *cfg )
 
 void ZLib_Setup( struct Config *cfg )
 {
-S32 stat;
-
+	cfg->cfg_TightCompressionLevel = Z_DEFAULT_COMPRESSION;
 	if ( ! IZ )
 	{
-		// ZLib library not available
-		goto bailout;
+		return;
 	}
 
-	if ( ! cfg->cfg_Disk_Settings.ZLib )
+	if ( cfg->cfg_Active_Settings.ZLib && ! cfg->cfg_ServerZLibAvailable )
 	{
-		// ZLib not enabled
-		goto bailout;
+		cfg->cfg_ServerZLibAvailable = DeflateInit( & cfg->cfg_zStream, Z_DEFAULT_COMPRESSION ) == Z_OK;
+		if ( ! cfg->cfg_ServerZLibAvailable )
+		{
+			Log_PrintF( cfg, LOGTYPE_Error, "Failed to initialize the Zlib encoding stream" );
+		}
 	}
-
-	if ( cfg->cfg_ServerZLibAvailable )
+	if ( cfg->cfg_Active_Settings.ZRLE && ! cfg->cfg_ServerZRLEAvailable )
 	{
-		// Allready setup
-		goto bailout;
+		cfg->cfg_ServerZRLEAvailable = DeflateInit( & cfg->cfg_zrleStream, Z_DEFAULT_COMPRESSION ) == Z_OK;
 	}
-
-//	zs->cfg_zStream.data_type = Z_BINARY;
-
-	stat = DeflateInit( & cfg->cfg_zStream, Z_DEFAULT_COMPRESSION );
-
-	if ( stat != Z_OK )
+	if ( cfg->cfg_Active_Settings.Tight && ! cfg->cfg_ServerTightAvailable )
 	{
-		Log_PrintF( cfg, LOGTYPE_Error, "Failed to initalize zlib stream, disabling support" );
-		goto bailout;
-	}
-
-	cfg->cfg_ServerZLibAvailable = TRUE;
-
-bailout:
-
-	if ( ! cfg->cfg_ServerZLibAvailable )
-	{
-		ZLib_Cleanup( cfg );
+		cfg->cfg_ServerTightAvailable = DeflateInit( & cfg->cfg_tightStream, Z_DEFAULT_COMPRESSION ) == Z_OK;
+		cfg->cfg_TightStreamLevel = Z_DEFAULT_COMPRESSION;
 	}
 }
 

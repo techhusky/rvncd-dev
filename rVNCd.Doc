@@ -197,7 +197,7 @@ The config file is divided into sections using [SectionName].
     Automatically start server when program launches.
 
     Default:
-      1 (True)
+      0 (False)
 
 
   ScanMethod (U8) 0-1
@@ -235,10 +235,10 @@ The config file is divided into sections using [SectionName].
 
   SendBell (U8) 0-1
     Forward Intuition DisplayBeep() events to the VNC client
-    as Bell messages.
+    as Bell messages on AmigaOS 4.
 
     Default:
-      1 (Enabled)
+      0 (Disabled)
 
 
   TileSize (S32) 16-256
@@ -262,6 +262,36 @@ The config file is divided into sections using [SectionName].
 
     Default:
       1 (Enabled)
+
+
+  Protocol38 (U8) 0-1
+    Allow VNC protocol version 3.8. Default is 1.
+
+  RequireTLS (U8) 0-1
+    Require VeNCrypt TLS. Default is 0.
+    Requires a TLS build, Protocol38, TLSCert, and TLSKey.
+
+  TLSCert and TLSKey (STR)
+    Paths to the PEM certificate chain and PEM private key.
+
+  AllowReboot (U8) 0-1
+    Allow remote reboot when a server password is configured. Default is 0.
+
+  ShareDir (STR)
+    AmigaOS 4 directory to share with rVNCc and UltraVNC Viewer.
+    An empty value disables file sharing. A configured server password
+    and RFB 3.8 are required. UltraVNC file transfer also requires z.library.
+    The viewer sees the shared directory as C:\. It can list and download
+    regular files and upload new files. The share contains a single level.
+    Existing files are protected from overwrite, rename, and deletion.
+
+  AudioSend and AudioReceive (U8) 0-1
+    Send server audio input and play viewer audio, respectively.
+    Both default to 0. These options use the rVNC extension to RFB 3.8.
+
+  CopyRect, Hextile, TRLE, ZRLE, Tight, TightJPEG, DesktopSize, LastRect (U8)
+    Enable each framebuffer feature. All default to 1. The server also
+    checks its build options and the viewer's negotiated encodings.
 
 
   PointerFile (STR)

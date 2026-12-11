@@ -82,8 +82,8 @@ S32 retval;
 	if ( ! ARexxBase )
 	{
 		cfg->cfg_Program_DisableARexx = TRUE;
-		Log_PrintF( cfg, LOGTYPE_Warning, "Error opening ARexx class, Disabling ARexx support" );
-		goto bailout;
+		Log_PrintF( cfg, LOGTYPE_Warning, "Could not open arexx.class. ARexx is disabled." );
+		return TRUE;
 	}
 
 	// --
@@ -296,8 +296,7 @@ S32 err;
 
 	if ( file )
 	{
-		Config_Reset( ActiveConfig );
-		err = Config_Read( ActiveConfig, file, TRUE );
+		err = Config_Reload(ActiveConfig, file);
 
 		if ( err )
 		{

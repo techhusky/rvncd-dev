@@ -53,6 +53,22 @@ STR str;
 			break;
 		}
 
+		case CFGID_Server_ShareDir:
+			if (strlen(str) > MAX_FEATURE_PATH)
+				goto bailout;
+			strcpy(cfg->cfg_Disk_Settings.ShareDir, str);
+			break;
+		case CFGID_Server_TLSCert:
+			if (strlen(str) > MAX_FEATURE_PATH)
+				goto bailout;
+			strcpy(cfg->cfg_Disk_Settings.TLSCert, str);
+			break;
+		case CFGID_Server_TLSKey:
+			if (strlen(str) > MAX_FEATURE_PATH)
+				goto bailout;
+			strcpy(cfg->cfg_Disk_Settings.TLSKey, str);
+			break;
+
 		case CFGID_Server_Name:
 		{
 			strncpy( cfg->cfg_Disk_Settings.Name, str, MAX_SERVERNAME );
@@ -83,43 +99,43 @@ STR str;
 
 		case CFGID_Action_ProgramStart:
 		{
-			strncpy( ActionBuffer_ProgramStart, str, MAX_ACTIONBUFFER );
-			ActionBuffer_ProgramStart[ MAX_ACTIONBUFFER-1 ] = 0;
+			strncpy( (char *)cfg->cfg_LoadActions[0], str, MAX_ACTIONBUFFER - 1 );
+			cfg->cfg_LoadActions[0][ MAX_ACTIONBUFFER-1 ] = 0;
 			break;
 		}
 
 		case CFGID_Action_ProgramStop:
 		{
-			strncpy( ActionBuffer_ProgramStop, str, MAX_ACTIONBUFFER );
-			ActionBuffer_ProgramStop[ MAX_ACTIONBUFFER-1 ] = 0;
+			strncpy( (char *)cfg->cfg_LoadActions[1], str, MAX_ACTIONBUFFER - 1 );
+			cfg->cfg_LoadActions[1][ MAX_ACTIONBUFFER-1 ] = 0;
 			break;
 		}
 
 		case CFGID_Action_ServerStart:
 		{
-			strncpy( ActionBuffer_ServerStart, str, MAX_ACTIONBUFFER );
-			ActionBuffer_ServerStart[ MAX_ACTIONBUFFER-1 ] = 0;
+			strncpy( (char *)cfg->cfg_LoadActions[2], str, MAX_ACTIONBUFFER - 1 );
+			cfg->cfg_LoadActions[2][ MAX_ACTIONBUFFER-1 ] = 0;
 			break;
 		}
 
 		case CFGID_Action_ServerStop:
 		{
-			strncpy( ActionBuffer_ServerStop, str, MAX_ACTIONBUFFER );
-			ActionBuffer_ServerStop[ MAX_ACTIONBUFFER-1 ] = 0;
+			strncpy( (char *)cfg->cfg_LoadActions[3], str, MAX_ACTIONBUFFER - 1 );
+			cfg->cfg_LoadActions[3][ MAX_ACTIONBUFFER-1 ] = 0;
 			break;
 		}
 
 		case CFGID_Action_UserConnect:
 		{
-			strncpy( ActionBuffer_UserConnect, str, MAX_ACTIONBUFFER );
-			ActionBuffer_UserConnect[ MAX_ACTIONBUFFER-1 ] = 0;
+			strncpy( (char *)cfg->cfg_LoadActions[4], str, MAX_ACTIONBUFFER - 1 );
+			cfg->cfg_LoadActions[4][ MAX_ACTIONBUFFER-1 ] = 0;
 			break;
 		}
 
 		case CFGID_Action_UserDisconnect:
 		{
-			strncpy( ActionBuffer_UserDisconnect, str, MAX_ACTIONBUFFER );
-			ActionBuffer_UserDisconnect[ MAX_ACTIONBUFFER-1 ] = 0;
+			strncpy( (char *)cfg->cfg_LoadActions[5], str, MAX_ACTIONBUFFER - 1 );
+			cfg->cfg_LoadActions[5][ MAX_ACTIONBUFFER-1 ] = 0;
 			break;
 		}
 
@@ -132,7 +148,8 @@ STR str;
 
 	if ( DoVerbose > 0 )
 	{
-		SHELLBUF_PRINTF3( " %s %s = '%s'\n", grpname, Cmd->Name, str );
+		SHELLBUF_PRINTF3( " %s %s = '%s'\n", grpname, Cmd->Name,
+			( Cmd->ID == CFGID_Server_Password ) ? "<redacted>" : str );
 	}
 
 	if ( dofree )

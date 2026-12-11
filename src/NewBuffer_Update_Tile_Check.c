@@ -45,22 +45,22 @@ S32 y2;
 
 		ti = & cfg->GfxRead_Screen_TileInfoBuffer[tilenr];
 
-		if ( ti->X > x2 )
+		if ( ti->X >= x2 )
 		{
 			continue;
 		}
 
-		if ( ti->X + ti->W < x1 )
+		if ( ti->X + ti->W <= x1 )
 		{
 			continue;
 		}
 
-		if ( ti->Y > y2 )
+		if ( ti->Y >= y2 )
 		{
 			continue;
 		}
 
-		if ( ti->Y + ti->H < y1 )
+		if ( ti->Y + ti->H <= y1 )
 		{
 			continue;
 		}
@@ -74,7 +74,12 @@ S32 y2;
 			continue;
 		}
 
-		cfg->GfxRead_Screen_TileArrayBuffer[tilenr] = rand() % 20;
+		// A clipped reply leaves pixels in this tile pending for a later request.
+		if (( x1 <= ti->X ) && ( y1 <= ti->Y )
+		&&  ( x2 >= ti->X + ti->W ) && ( y2 >= ti->Y + ti->H ))
+		{
+			cfg->GfxRead_Screen_TileArrayBuffer[tilenr] = rand() % 20;
+		}
 
 		// --
 		// Get Graphics Data

@@ -76,6 +76,11 @@ S32 retval;
 
 	#endif // HAVE_ZLIB
 
+	#ifdef HAVE_JPEG
+	if ( IZ )
+		RFBJPEGInit();
+	#endif
+
 	retval = TRUE;
 
 bailout:
@@ -111,6 +116,10 @@ PTR node;
 	// -- Close Libraries and Devices
 
 	Timer_Free();
+
+	#ifdef HAVE_JPEG
+	RFBJPEGFree();
+	#endif
 
 	// -- Close ZLib
 

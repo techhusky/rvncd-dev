@@ -47,6 +47,7 @@ static const struct CFGNODE myServer2[] =
 
 	CFG_VAL( "Protocol33",			CFGID_Server_Protocol33, 0, 1 ),
 	CFG_VAL( "Protocol37",			CFGID_Server_Protocol37, 0, 1 ),
+	CFG_VAL( "Protocol38",			CFGID_Server_Protocol38, 0, 1 ),
 
 	CFG_VAL( "SendBell",			CFGID_Server_SendBell, 0, 1 ),
 	CFG_VAL( "SendWatchDog",		CFGID_Server_SendWatchDog, 0, 1000 ),
@@ -62,6 +63,21 @@ static const struct CFGNODE myServer2[] =
 
 	CFG_VAL( "TileSize",			CFGID_Server_TileSize, 16, 256 ),
 	CFG_VAL( "ScanMethod",			CFGID_Server_ScanMethod, 0, SCANMethod_Last ),
+	CFG_VAL( "RequireTLS", CFGID_Server_RequireTLS, 0, 1 ),
+	CFG_VAL( "AudioSend", CFGID_Server_AudioSend, 0, 1 ),
+	CFG_VAL( "AudioReceive", CFGID_Server_AudioReceive, 0, 1 ),
+	CFG_VAL( "AllowReboot", CFGID_Server_AllowReboot, 0, 1 ),
+	CFG_VAL( "CopyRect", CFGID_Server_CopyRect, 0, 1 ),
+	CFG_VAL( "Hextile", CFGID_Server_Hextile, 0, 1 ),
+	CFG_VAL( "TRLE", CFGID_Server_TRLE, 0, 1 ),
+	CFG_VAL( "ZRLE", CFGID_Server_ZRLE, 0, 1 ),
+	CFG_VAL( "Tight", CFGID_Server_Tight, 0, 1 ),
+	CFG_VAL( "TightJPEG", CFGID_Server_TightJPEG, 0, 1 ),
+	CFG_VAL( "DesktopSize", CFGID_Server_DesktopSize, 0, 1 ),
+	CFG_VAL( "LastRect", CFGID_Server_LastRect, 0, 1 ),
+	CFG_STR( "ShareDir", CFGID_Server_ShareDir, MAX_FEATURE_PATH ),
+	CFG_STR( "TLSCert", CFGID_Server_TLSCert, MAX_FEATURE_PATH ),
+	CFG_STR( "TLSKey", CFGID_Server_TLSKey, MAX_FEATURE_PATH ),
 	CFG_VAL( "DelayFrequency",		CFGID_Server_DelayFrequency, 0, 500 ),
 
 	CFG_END(),
@@ -180,7 +196,7 @@ PTR node;
 	cfg->GfxRead_DelayFrequency = 150;
 
 	// --
-	cfg->AutoStart = TRUE;
+	cfg->AutoStart = FALSE;
 	cfg->cfg_Disk_Settings.Port = 5900;
 	cfg->cfg_Disk_Settings.RRE = TRUE;
 	cfg->cfg_Disk_Settings.ZLib = TRUE;
@@ -198,6 +214,23 @@ PTR node;
 	cfg->cfg_Disk_Settings.ScreenViewMode = VIEWMODE_Page;
 	cfg->cfg_Disk_Settings.Protocol33 = TRUE;
 	cfg->cfg_Disk_Settings.Protocol37 = TRUE;
+	cfg->cfg_Disk_Settings.Protocol38 = TRUE;
+	cfg->cfg_Disk_Settings.RequireTLS = FALSE;
+	cfg->cfg_Disk_Settings.AudioSend = FALSE;
+	cfg->cfg_Disk_Settings.AudioReceive = FALSE;
+	cfg->cfg_Disk_Settings.AllowReboot = FALSE;
+	cfg->cfg_Disk_Settings.CopyRect = TRUE;
+	cfg->cfg_Disk_Settings.Hextile = TRUE;
+	cfg->cfg_Disk_Settings.TRLE = TRUE;
+	cfg->cfg_Disk_Settings.ZRLE = TRUE;
+	cfg->cfg_Disk_Settings.Tight = TRUE;
+	cfg->cfg_Disk_Settings.TightJPEG = TRUE;
+	cfg->cfg_Disk_Settings.DesktopSize = TRUE;
+	cfg->cfg_Disk_Settings.LastRect = TRUE;
+	memset(cfg->cfg_Disk_Settings.ShareDir, 0, sizeof(cfg->cfg_Disk_Settings.ShareDir));
+	memset(cfg->cfg_Disk_Settings.TLSCert, 0, sizeof(cfg->cfg_Disk_Settings.TLSCert));
+	memset(cfg->cfg_Disk_Settings.TLSKey, 0, sizeof(cfg->cfg_Disk_Settings.TLSKey));
+
 
 	// --
 
@@ -264,6 +297,9 @@ PTR node;
 	}
 	ReleaseSemaphore( & cfg->IPSema );
 
+	if (cfg->cfg_Config_Filename)
+		mem_Free(cfg->cfg_Config_Filename);
+
 	if ( cfg->cfg_Startup_Config_Filename )
 	{
 		mem_Free( cfg->cfg_Startup_Config_Filename );
@@ -311,7 +347,7 @@ S32 error;
 	}
 
 	// Load and Parse Config file
-	if ( Config_Read( cfg, cfg->cfg_Startup_Config_Filename, FALSE ))
+	if ( Config_Read( cfg, cfg->cfg_Startup_Config_Filename, cfg->cfg_Startup_Config_Filename != NULL ))
 	{
 		goto bailout;
 	}
@@ -331,86 +367,87 @@ bailout:
 
 // --
 
-STR Config_CopyString( STR buffer )
+STR Config_CopyString(STR buffer)
 {
-STR str;
-S32 mark;
-S32 pos;
-S32 len;
-
-	str = NULL;
-
-	pos = 0;
-
-	while(( buffer[pos] == 9 ) || ( buffer[pos] == 32 ))
+	STR start = buffer;
+	STR end;
+	STR result;
+	S32 quote = 0;
+	while (*start == ' ' || *start == '\t')
+		++start;
+	if (*start == '"' || *start == '\'')
+		quote = *start++;
+	end = start;
+	while (*end && *end != '\n' && *end != '\r')
 	{
-		pos++;
-	}
-
-	if (( buffer[pos] == '"' ) || ( buffer[pos] == '\'' ))
-	{
-		mark = buffer[ pos++ ];
-
-		len = pos;
-
-		while(	( buffer[ len ] != 0 )
-		&&		( buffer[ len ] != 10 )
-		&&		( buffer[ len ] != mark ))
+		if (quote && *end == quote)
 		{
-			len += 1;
+			if (end[1] != quote)
+				break;
+			++end;
 		}
-
-		if ( buffer[ len ] != mark )
+		else if (!quote && (*end == ' ' || *end == '\t'))
+			break;
+		++end;
+	}
+	if (quote && *end != quote)
+	{
+		SHELLBUF_PRINTF("Missing string terminator\n");
+		return NULL;
+	}
+	result = mem_AllocClr(end - start + 1);
+	if (result)
+	{
+		STR out = result;
+		while (start < end)
 		{
-			SHELLBUF_PRINTF( "Missing string terminator\n" );
-			goto bailout;
+			if (quote && *start == quote)
+				++start;
+			*out++ = *start++;
 		}
-
-		len -= pos;
 	}
-	else
-	{
-		len = pos;
-
-		while(	( buffer[ len ] != 0 )
-		&&		( buffer[ len ] != 9 ) 
-		&&		( buffer[ len ] != 10 )
-		&&		( buffer[ len ] != 32 ))
-		{
-			len += 1;
-		}
-
-		len -= pos;
-	}
-
-	#if 0
-
-	// Not sure if creating empty strings should be allowed or not
-
-	if ( len == 0 )
-	{
-		DEBUGPRINTF( DebugPrintF( "Zero length string not allowed\n" );
-		goto bailout;
-	}
-
-	#endif
-
-	str = mem_AllocClr( len + 1 );
-
-	if ( str == NULL )
-	{
-		SHELLBUF_PRINTF1( "Error allocating %d bytes\n", len + 1 );
-		goto bailout;
-	}
-
-	if ( len )
-	{
-		memcpy( str, & buffer[ pos ], len );
-	}
-
-bailout:
-
-	return( str );
+	return result;
 }
 
 // --
+
+S32 Config_FeatureFlag(const char *variable, S32 configured)
+{
+	char value[8];
+	if (GetVar((STR)variable, value, sizeof(value), 0) == 1)
+	{
+		if (value[0] == '1')
+			return TRUE;
+		if (value[0] == '0')
+			return FALSE;
+	}
+	return configured;
+}
+
+S32 Config_FeaturePath(const char *variable, const char *configured, char *path)
+{
+	/* One spare byte distinguishes a full-length value from a truncated one. */
+	char value[MAX_FEATURE_PATH + 2];
+	S32 length = GetVar((STR)variable, value, sizeof(value), 0);
+	if (length < 0)
+	{
+		strcpy(path, configured);
+		return configured[0] != 0;
+	}
+	if (!length || length > MAX_FEATURE_PATH)
+	{
+		path[0] = 0;
+		return TRUE;
+	}
+	memcpy(path, value, length);
+	path[length] = 0;
+	return TRUE;
+}
+
+S32 Config_TLSRequired(const struct Settings *settings)
+{
+	char path[MAX_FEATURE_PATH + 1];
+	return settings->RequireTLS ||
+		Config_FeaturePath("RVNCD_TLS_CERT", "", path) ||
+		Config_FeaturePath("RVNCD_TLS_KEY", "", path);
+}
