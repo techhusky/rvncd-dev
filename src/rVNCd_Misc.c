@@ -724,3 +724,212 @@ S32 lock;
 }
 
 // --
+
+// -- Build a newline separated list of screens, one per line, in the
+// same format Func_ScreenSelect() accepts : public screens by name,
+// private screens as "#n WxH" (n = position in the screen list).
+// Rebuilt on every call so it always reflects the current screen list.
+
+STR Func_ScreenList( void )
+{
+static char buf[ 48 * ( MAX_SCREENNAME + 32 )];
+struct List *plist;
+struct Screen *scr;
+struct Screen *next;
+struct PubScreenNode *psn;
+struct Node *n;
+char *p;
+S32 lock;
+S32 scridx;
+S32 count;
+S32 len;
+
+	plist = LockPubScreenList();
+
+	lock = LockIBase( 0 );
+
+	p = buf;
+
+	scr = IntuitionBase->FirstScreen;
+	scridx = 0;
+	count = 0;
+
+	while(( scr ) && ( count < 48 ))
+	{
+		if (( buf + sizeof( buf )) - p < ( MAX_SCREENNAME + 32 ))
+		{
+			break;
+		}
+
+		next = scr->NextScreen;
+
+		// Public screen ? listed by name, private : "#n WxH"
+
+		psn = NULL;
+
+		if ( plist )
+		{
+			for( n = plist->lh_Head ; n->ln_Succ ; n = n->ln_Succ )
+			{
+				if ((( struct PubScreenNode *) n)->psn_Screen == scr )
+				{
+					psn = (PTR) n;
+					break;
+				}
+			}
+		}
+
+		if ( psn )
+		{
+			len = strlen( psn->psn_Node.ln_Name );
+
+			if ( len > MAX_SCREENNAME )
+			{
+				len = MAX_SCREENNAME;
+			}
+
+			memcpy( p, psn->psn_Node.ln_Name, len );
+			p += len;
+			*p++ = '\n';
+		}
+		else
+		{
+			p += sprintf( p, "#%ld %ldx%ld\n",
+				(long) scridx, (long) scr->Width, (long) scr->Height );
+		}
+
+		count++;
+		scr = next;
+		scridx++;
+	}
+
+	UnlockIBase( lock );
+
+	if ( plist )
+	{
+		UnlockPubScreenList();
+	}
+
+	*p = 0;
+
+	return( buf );
+}
+
+// --
+
+// -- Select the screen to capture, using the same ScreenName setting
+// semantics as the GUI : "" or "DEFAULT" = default screen, "#n" =
+// position in the screen list (0 = topmost), otherwise a public
+// screen name or a private screen title (case insensitive).
+// Returns TRUE if the selection was accepted.
+
+S32 Func_ScreenSelect( struct Config *cfg, STR arg )
+{
+struct Screen *scr;
+struct Screen *pscr;
+STR name;
+S32 idx;
+S32 orig;
+S32 lock;
+char numbuf[24];
+
+	if (( arg == NULL ) || ( ! arg[0] ))
+	{
+		arg = "";
+	}
+
+	// --
+
+	name = arg;
+
+	if (( arg[0] == '#' ) && ( arg[1] >= '0' ) && ( arg[1] <= '9' ))
+	{
+		// "#n" is positional : validate it exists now, store the
+		// canonical form so trailing text (eg "#1 1024x768") is dropped
+
+		orig = atoi( arg + 1 );
+		idx = orig;
+
+		lock = LockIBase( 0 );
+
+		scr = IntuitionBase->FirstScreen;
+
+		while(( scr ) && ( idx > 0 ))
+		{
+			scr = scr->NextScreen;
+			idx--;
+		}
+
+		UnlockIBase( lock );
+
+		if ( ! scr )
+		{
+			return( FALSE );
+		}
+
+		sprintf( numbuf, "#%ld", (long) orig );
+		name = numbuf;
+	}
+	else if (( arg[0] == 'D' ) || ( arg[0] == 'd' ))
+	{
+		if ( Func_Strnicmp( arg, "DEFAULT", 8 ) != 0 )
+		{
+			goto checkname;
+		}
+
+		name = "";
+	}
+	else if ( arg[0] )
+	{
+checkname:
+
+		// Public screen name ?
+
+		pscr = LockPubScreen( arg );
+
+		if ( pscr )
+		{
+			UnlockPubScreen( NULL, pscr );
+		}
+		else
+		{
+			// Private screen : match the screen title
+
+			lock = LockIBase( 0 );
+
+			scr = IntuitionBase->FirstScreen;
+
+			while( scr )
+			{
+				if (( scr->Title )
+				&&  ( Func_Strnicmp( scr->Title, arg, strlen( arg ) + 1 ) == 0 ))
+				{
+					break;
+				}
+
+				scr = scr->NextScreen;
+			}
+
+			UnlockIBase( lock );
+
+			if ( ! scr )
+			{
+				return( FALSE );
+			}
+		}
+	}
+
+	// --
+
+	strncpy( cfg->cfg_Active_Settings.ScreenName, name, MAX_SCREENNAME );
+	cfg->cfg_Active_Settings.ScreenName[MAX_SCREENNAME] = 0;
+
+	// Force the capture loop to re-resolve the screen
+
+	cfg->GfxRead_Screen_Selected		= NULL;
+	cfg->GfxRead_Screen_SelectedName[0]	= 0;
+
+	return( TRUE );
+}
+
+// --

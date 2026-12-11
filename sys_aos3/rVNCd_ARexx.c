@@ -314,6 +314,21 @@ ULONG		len;
 	{
 		result = ARexx_SaveDefaultConfig();
 	}
+	else if ( ARexx_IsCmd( cmd, "SCREENS" ))
+	{
+		result = Func_ScreenList();
+	}
+	else if ( ARexx_IsCmd( cmd, "SCREEN" ))
+	{
+		if ( Func_ScreenSelect( ActiveConfig, arg ))
+		{
+			result = "Successful";
+		}
+		else
+		{
+			result = "Failed";
+		}
+	}
 	else if ( ARexx_IsCmd( cmd, "HELP" ))
 	{
 		result = ARexx_Help();
@@ -524,6 +539,8 @@ static STR ARexx_Help( void )
 	" SAVECONFIG"
 	" SAVEASCONFIG <file>"
 	" SAVEDEFAULTCONFIG"
+	" SCREENS"
+	" SCREEN <name|#n>"
 	" HELP"
 	);
 }

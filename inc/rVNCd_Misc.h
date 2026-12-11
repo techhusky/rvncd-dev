@@ -150,6 +150,8 @@ S32		Func_NetRead(				struct Config *cfg, PTR buf, S32 len, S32 flag );
 S32		Func_NetSend(				struct Config *cfg, PTR buf, S32 len );
 
 void	myScreenActivate(			struct Config *cfg );
+STR		Func_ScreenList(				void );
+S32		Func_ScreenSelect(			struct Config *cfg, STR arg );
 
 S32		Send_Open_Socket(			struct Config *cfg );
 void	Send_Close_Socket(			struct Config *cfg );

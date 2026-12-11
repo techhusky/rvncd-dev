@@ -33,6 +33,8 @@ static void		ARexx_LoadConfig(		struct ARexxCmd *ac, struct RexxMsg *msg );
 static void		ARexx_SaveConfig(		struct ARexxCmd *ac, struct RexxMsg *msg );
 static void		ARexx_SaveASConfig(		struct ARexxCmd *ac, struct RexxMsg *msg );
 static void		ARexx_SaveDefaultConfig(struct ARexxCmd *ac, struct RexxMsg *msg );
+static void		ARexx_Screens(			struct ARexxCmd *ac, struct RexxMsg *msg );
+static void		ARexx_Screen(			struct ARexxCmd *ac, struct RexxMsg *msg );
 static void		ARexx_Help(				struct ARexxCmd *ac, struct RexxMsg *msg );
 
 // Ideas!!
@@ -59,6 +61,8 @@ static struct ARexxCmd Commands[] =
 { "SAVEDEFAULTCONFIG",	9,	ARexx_SaveDefaultConfig,	NULL,		0,	NULL, 0, 0, NULL },
 {              "HELP", 10,	ARexx_Help,					NULL,		0,	NULL, 0, 0, NULL },
 {         "FORCEQUIT", 11,	ARexx_ForceQuit,			NULL,		0,	NULL, 0, 0, NULL },
+{            "SCREENS", 12,	ARexx_Screens,				NULL,		0,	NULL, 0, 0, NULL },
+{             "SCREEN", 13,	ARexx_Screen,				"NAME/F",	0,	NULL, 0, 0, NULL },
 {                NULL,	0,	NULL,						NULL,		0,	NULL, 0, 0, NULL },
 };
 
@@ -366,6 +370,31 @@ static void ARexx_SaveDefaultConfig( struct ARexxCmd *ac UNUSED, struct RexxMsg 
 
 // --
 
+static void ARexx_Screens( struct ARexxCmd *ac UNUSED, struct RexxMsg *msg UNUSED )
+{
+	ac->ac_Result = Func_ScreenList();
+}
+
+// --
+
+static void ARexx_Screen( struct ARexxCmd *ac, struct RexxMsg *msg UNUSED )
+{
+STR arg;
+
+	arg = (PTR) ac->ac_ArgList[0];
+
+	if ( Func_ScreenSelect( ActiveConfig, arg ))
+	{
+		ac->ac_Result = "Successful";
+	}
+	else
+	{
+		ac->ac_Result = "Failed";
+	}
+}
+
+// --
+
 static void ARexx_Help( struct ARexxCmd *ac UNUSED, struct RexxMsg *msg UNUSED )
 {
 STR str =	
@@ -380,6 +409,8 @@ STR str =
 	" SAVECONFIG"
 	" SAVEASCONFIG <file>"
 	" SAVEDEFAULTCONFIG"
+	" SCREENS"
+	" SCREEN <name|#n>"
 	" HELP"
 	;
 
